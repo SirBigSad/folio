@@ -75,7 +75,7 @@ class RedditPipe {
             view.setWebViewClient(new WebViewClient() {
                 @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                     String u = r.getUrl().toString();
-                    return !(u.startsWith("https://www.reddit.com/") || u.startsWith("https://reddit.com/"));
+                    return !(u.startsWith("https://www.reddit.com/") || u.startsWith("https://reddit.com/") || u.startsWith("https://old.reddit.com/"));
                 }
                 @Override public void onPageFinished(WebView v, String url) {
                     if (cur != null && isPage(cur)) watchPage(cur[0], cur[1].contains("/comments/"), cur[1].contains("#folio-more"));
@@ -199,6 +199,12 @@ class RedditPipe {
      */
     private void watchPage(String id, boolean thread, boolean deep) {
         String send = "FolioPipe.page(" + JSONObject.quote(id) + "," + SNAP + ")";
+        if (cur != null && cur[1].startsWith("https://old.reddit.com/")) {
+            // Old Reddit writes every comment into the page itself: copy it as soon as it is there.
+            view.evaluateJavascript("(function(){var n=0;function tick(){if(document.querySelector('.commentarea, #siteTable .thing')){" + send + ";return}"
+                    + "if(n++<40)setTimeout(tick,500)}tick()})()", null);
+            return;
+        }
         if (!thread) {
             view.evaluateJavascript("(function(){var n=0;function tick(){if(document.querySelector('shreddit-post')){setTimeout(function(){" + send + "},400);return}"
                     + "if(n++<40)setTimeout(tick,500)}tick()})()", null);

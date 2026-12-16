@@ -300,7 +300,7 @@ public class MainActivity extends Activity {
         /** An HTTP request off the main thread; the answer goes to F.NAT._done(id, {status, headers, body}). */
         @JavascriptInterface public void fetch(final String id, final String url, final String opts) {
             // Guest reading of www.reddit.com goes through the hidden browser, which can pass Reddit's check.
-            if (url != null && (url.startsWith("https://www.reddit.com/") && !url.contains("/api/v1/access_token"))) { pipe.fetch(id, url, opts); return; }
+            if (url != null && ((url.startsWith("https://www.reddit.com/") || url.startsWith("https://old.reddit.com/")) && !url.contains("/api/v1/access_token"))) { pipe.fetch(id, url, opts); return; }
             net.execute(() -> {
                 JSONObject res = new JSONObject();
                 HttpURLConnection c = null;

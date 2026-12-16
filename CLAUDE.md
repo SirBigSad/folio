@@ -23,6 +23,7 @@ No npm and no build step for the web part. Every file attaches to the global `F`
 | `src/net.js` | `F.NET`: token bucket (guest 12/min, signed-in 90/min), foreground before background, Reddit's rate headers, 429 backoff, ETag/304, in-memory TTL (feed 5 min, about 15 min), offline copy of the last 60 answers |
 | `src/store.js` | `F.NAT` (bridge to Java, with browser fallbacks), `F.ST` (storage), `F.ME` (communities, multis, filters, saved and notes, read marks, settings, the `folio_backup_v1` file), `F.AUTH` (optional sign-in with the owner's own Reddit app id) |
 | `src/reader.js` | `F.RD`: whitelist HTML cleaner for Reddit text, and Reader mode's article extraction |
+| `src/ink.js` | `F.INK`: S Pen ink. Strokes on the saved entry `s.ink` ({ a: anchor 'r:b3' / 't:c-<id>' / 't:post' / '*:root', c, h, w, sw, p: [[x/width, y/width]] }), drawn into `svg.inkl` on each `[data-ink]` anchor; drawing mode `INK.on` (pen draws, finger scrolls unless `set.inkFinger`, side button `buttons & 2/32` erases); `INK.pad` the handwriting pad for margin notes (`mark.ink`) |
 | `src/ui.js` | `F.UI`: every screen as HTML strings. Lists of posts go through `U.bento` (cards `b-wide` with a picture, `b-half` in pairs, `b-ill` with a drawing from `U.art`; tones `t-peach/mint/sky/butter/coral/lav`) |
 | `src/app.js` | `F.APP`: tabs, pushed pages, sheets, viewer, the `ACT` map of every tap, gestures (fold swipe, long press, S Pen hover, pinch), back and predictive back |
 | `src/style.css` (the Bento look of build 8 is the last section and overrides the earlier rules; outlines `--edge`, drop edge `--lift`) | The three themes (`html.linen/sepia/ink`; `--bg` page, `--card` lighter cards, as in the mockup) and the pastel pills (coral, mint, sky, butter, lav: light `--x`, row `--x-mid`, chosen `--x-pop`); Reader cards, underlines `.hl`, margin notes `.margin` in Caveat (`src/fonts/caveat-latin.woff2`, OFL, copied to assets by build.yml) |
@@ -46,7 +47,9 @@ Guest mode reads public `.json` pages with no account, through `RedditPipe.java`
 
 Only the owner's communities: `A.load` drops any post whose community is not in the feed's list (`fd.foreign` counts them). If more came from elsewhere than from the list (Reddit's normal page for `/r/a+b+c` can be another feed), the feed switches to `fd.split`: each community's own page, four per round, mixed in turn, remembered 30 minutes in `A.splitUntil`. Test with `localStorage.fakeforeign`.
 
-Reader marks: `ME.addMark(id, block, words, note)` on the saved entry's `marks`; Reader draws one card per block (`RD.blocks`), app.js `underline()` puts the underlines back on the words.
+Threads in guest mode come from Old Reddit first (`RD.oldThread`, `old.reddit.com/.../comments/id/?limit=500`, opened by navigation in RedditPipe like the normal pages), then the newer page (`RD.shredditThread`, scrolled and "more" tapped by `watchPage`).
+
+Reader marks: `ME.addMark(id, block, words, note, ink)` on the saved entry's `marks`; Reader draws one card per block (`RD.blocks`), app.js `underline()` puts the underlines back on the words.
 
 ## Not built yet (from the spec)
 

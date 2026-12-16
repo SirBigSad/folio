@@ -24,18 +24,27 @@ window.Native = {
   haptic(k) { window.__nat.calls.push('haptic:' + k); }, openUrl(u) { window.__nat.calls.push('open:' + u); }, share() {}, wifi() { return true; }, online() { return true; },
   bars() {}, showReddit() { window.__nat.shown = true; }, pipeRetry() {}, canBack(b) { window.__nat.back = b; }, secretGet() { return ''; }, secretPut() {}, saveFile(n, t) { window.__nat.saved = t; return 'ok'; }, openFile() { return 'ok'; }, takeOAuth() { return ''; }
 };`;
+const penHelper = `
+window.__pen = function (pts, type, opts) {
+  opts = opts || {}; const id = opts.id || 7;
+  const fire = (kind, x, y) => { const t = document.elementFromPoint(x, y) || document.body;
+    t.dispatchEvent(new PointerEvent(kind, { pointerType: type || 'pen', pointerId: id, clientX: x, clientY: y, pressure: opts.p || 0.7, buttons: kind === 'pointerup' ? 0 : (opts.buttons || 1), bubbles: true, cancelable: true, composed: true })); };
+  fire('pointerdown', pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) fire('pointermove', pts[i][0], pts[i][1]);
+  fire('pointerup', pts[pts.length - 1][0], pts[pts.length - 1][1]);
+};`;
 let errors = [], n = 0;
 (async () => {
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ viewport: { width: SIZE[0], height: SIZE[1] }, deviceScaleFactor: +(process.env.SHOTS_DPR || 1), hasTouch: true, isMobile: true });
-  await ctx.addInitScript(fake + bridge);
+  await ctx.addInitScript(fake + bridge + penHelper);
   const page = await ctx.newPage();
   page.on('pageerror', e => errors.push('pageerror: ' + e.message));
   page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|ERR_|net::/.test(m.text())) errors.push('console: ' + m.text()); });
   const url = 'http://localhost:' + server.address().port + '/';
   const shot = async name => { await page.waitForTimeout(450); await page.screenshot({ path: path.join(OUT, String(++n).padStart(2, '0') + '-' + name + '.png') }); };
   const tap = async sel => { await page.locator(sel).first().click(); await page.waitForTimeout(250); };
-  const check = async (cond, what) => { if (!(await page.evaluate(cond))) errors.push('check failed: ' + what); };
+  const check = async (cond, what, arg) => { if (!(await page.evaluate(cond, arg))) errors.push('check failed: ' + what); };
 
   await page.goto(url);
   await page.evaluate(() => { F.ME.set.theme = 'linen'; F.ME.saveSet(); F.APP.look(); });
@@ -79,6 +88,18 @@ let errors = [], n = 0;
   await page.fill('#notetext', 'Hardwax oil, two coats. Try on the hall table.');
   await tap('[data-act="notesave"]');
   await shot('thread-saved-note');
+  // Ink in a thread: draw on a comment; folding it hides the ink
+  await tap('.thread .tbar [data-act="ink"]');
+  await page.locator('.thread .scroll').evaluate(el => { el.scrollTop = el.querySelector('#c-c1').offsetTop - 80; });
+  await page.waitForTimeout(200);
+  const cb = await page.evaluate(() => { const r = document.querySelector('#c-c1 > .cb').getBoundingClientRect(); return [r.left, r.top, r.width]; });
+  await page.evaluate(b => { const w = []; for (let i = 0; i < 14; i++) w.push([b[0] + 40 + i * 14, b[1] + 50 + (i % 2) * 8]); window.__pen(w, 'pen', { id: 31 }); }, cb);
+  await check(() => F.INK.of('wood1').some(s => s.a === 't:c-c1') && document.querySelector('#c-c1 > svg.inkl'), 'ink on a comment');
+  await shot('thread-ink');
+  await tap('.inking .inkbar [data-act="inkdone"]');
+  await tap('#c-c1 > .cb .ch');
+  await check(() => getComputedStyle(document.querySelector('#c-c1 > svg.inkl')).display === 'none', 'folding a comment hides its ink');
+  await tap('#c-c1 > .cb .ch');
   await page.evaluate(() => F.APP.back());
   await page.waitForTimeout(400);
   // Gallery viewer
@@ -119,6 +140,44 @@ let errors = [], n = 0;
   await shot('reader-ink');
   await page.evaluate(() => { F.ME.set.theme = 'linen'; F.ME.saveSet(); F.APP.look(); });
   await check(() => JSON.stringify(F.ME.backup()).includes('core thesis'), 'margin notes go into the backup');
+  // S Pen ink in Reader: pen draws, a finger scrolls, the highlighter, the eraser, undo
+  await tap('.reader .tbar [data-act="ink"]');
+  await check(() => document.querySelector('.reader.inking .inkbar') !== null, 'pen button opens drawing mode');
+  await page.locator('.reader .scroll').evaluate(el => { el.scrollTop = el.querySelector('.rcard[data-b="1"]').offsetTop - 140; });
+  await page.waitForTimeout(150);
+  const box = await page.evaluate(() => { const r = document.querySelector('.rcard[data-b="1"]').getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; });
+  const circle = []; for (let a = 0; a <= 6.4; a += 0.25) circle.push([box[0] + 110 + Math.cos(a) * 70, box[1] + 60 + Math.sin(a) * 26]);
+  await page.evaluate(pts => window.__pen(pts, 'pen'), circle);
+  await check(() => F.INK.of('phil1').filter(s => s.a === 'r:b1').length === 1 && document.querySelector('.rcard[data-b="1"] > svg.inkl path'), 'a pen stroke is drawn and kept on its card');
+  const y0 = await page.evaluate(() => document.querySelector('.reader .scroll').scrollTop);
+  await page.evaluate(b => window.__pen([[b[0] + 200, b[1] + 200], [b[0] + 200, b[1] + 120], [b[0] + 200, b[1] + 40]], 'touch', { id: 9 }), box);
+  await check(y0 => F.INK.of('phil1').length === 1 && document.querySelector('.reader .scroll').scrollTop > y0, 'a finger scrolls, it does not draw', y0);
+  await page.locator('.reader .scroll').evaluate(el => { el.scrollTop = el.querySelector('.rcard[data-b="1"]').offsetTop - 140; });
+  await page.waitForTimeout(150);
+  await tap('.inking .inkbar [data-c="coral"]');
+  await page.evaluate(b => window.__pen([[b[0] + 30, b[1] + 120], [b[0] + 120, b[1] + 118], [b[0] + 220, b[1] + 122]], 'pen', { id: 11 }), box);
+  await tap('.inking .inkbar [data-t="hl"]');
+  await page.evaluate(b => window.__pen([[b[0] + 20, b[1] + 160], [b[0] + 250, b[1] + 160]], 'pen', { id: 12 }), box);
+  await check(() => F.INK.of('phil1').length === 3 && F.INK.of('phil1')[1].c === 'coral' && F.INK.of('phil1')[2].h === 1, 'colours and the highlighter');
+  await page.evaluate(() => F.APP.ACT.inkt(document.querySelector('.inking .inkbar [data-t="hl"]')));
+  await shot('reader-drawn');
+  await page.evaluate(b => window.__pen([[b[0] + 120, b[1] + 120], [b[0] + 125, b[1] + 120]], 'pen', { id: 13, buttons: 33 }), box);
+  await check(() => F.INK.of('phil1').length === 2 && !F.INK.of('phil1').some(s => s.c === 'coral' && !s.h), 'the side button erases a stroke');
+  await tap('.inking .inkbar [data-act="inkundo"]');
+  await check(() => F.INK.of('phil1').length === 1, 'undo takes the last stroke back');
+  await tap('.inking .inkbar [data-act="inkdone"]');
+  await check(() => !document.querySelector('.reader .inkbar') && document.querySelector('.rcard[data-b="1"] > svg.inkl'), 'done keeps the drawing on screen');
+  // A handwritten margin note
+  await tap('.margin');
+  await page.waitForTimeout(450);
+  const pb = await page.evaluate(() => { const r = document.querySelector('#markpad').getBoundingClientRect(); return [r.left, r.top]; });
+  await page.evaluate(b => { const w = []; for (let i = 0; i < 20; i++) w.push([b[0] + 20 + i * 9, b[1] + 60 + Math.sin(i) * 18]); window.__pen(w, 'pen', { id: 21 }); }, pb);
+  await tap('[data-act="marksave"]');
+  await page.waitForTimeout(300);
+  await check(() => document.querySelector('.margin svg.hand path') && F.ME.marksOf('phil1')[0].ink.length === 1, 'handwritten margin note kept and shown');
+  await page.locator('.reader .scroll').evaluate(el => el.scrollTop = 0);
+  await shot('reader-handwritten');
+  await check(() => JSON.stringify(F.ME.backup()).includes('"r:b1"'), 'ink goes into the backup');
   await page.evaluate(() => F.APP.back()); await page.evaluate(() => F.APP.back()); await page.waitForTimeout(400);
   // A self post with a spoiler and links
   await tap('[data-id="book1"] h3');
@@ -139,6 +198,10 @@ let errors = [], n = 0;
   await tap('#nav [data-tab="saved"]');
   await shot('saved');
   await check(() => /Hardwax oil/.test(document.querySelector('#tab-saved').textContent), 'note shows on saved');
+  await check(() => /Inked/.test(document.querySelector('#tab-saved').textContent) && /Marked up \(2\)/.test(document.querySelector('#tab-saved').textContent), 'Inked tag and Marked up filter');
+  await tap('[data-act="inkonly"][data-v="1"]');
+  await check(() => document.querySelectorAll('#tab-saved .post').length === 2, 'Marked up shows only marked-up posts');
+  await tap('[data-act="inkonly"][data-v="0"]');
   await tap('#nav [data-tab="search"]');
   await shot('search-empty');
   await tap('[data-act="scope"][data-scope="subs"]');
@@ -216,12 +279,13 @@ let errors = [], n = 0;
   await tap('[data-id="wood1"] h3'); await page.waitForSelector('.cm');
   await check(() => document.querySelector('#c-c3') && document.querySelector('#c-c1 #c-c2 #c-c3') !== null, 'normal page: comment tree nested');
   await check(() => document.querySelector('#c-c2 > .cb.op') !== null, 'normal page: OP marked');
+  await check(() => window.__nat.calls.some(u => u.startsWith('https://old.reddit.com/r/woodworking/comments/wood1')), 'threads read from Old Reddit\'s page');
   await shot('html-thread');
   await page.locator('.thread .scroll').evaluate(el => el.scrollTop = el.scrollHeight);
   await check(() => /of 84 comments/.test(document.querySelector('.thread').textContent) && document.querySelector('[data-act="morecomments"]'), 'normal page: offers more comments');
   await tap('[data-act="morecomments"]');
   await page.waitForTimeout(700);
-  await check(() => window.__nat.calls.some(u => u.includes('#folio-more')) && document.querySelectorAll('.thread .cm').length > 10, 'more comments asks Folio\'s browser to keep loading');
+  await check(() => window.__nat.calls.some(u => u.includes('depth=20') && u.startsWith('https://old.reddit.com/')) && document.querySelectorAll('.thread .cm').length > 10, 'more comments asks Folio\'s browser to keep loading');
   await page.evaluate(() => F.APP.back()); await page.waitForTimeout(300);
   await tap('[data-id="photo1"] h3'); await page.waitForSelector('.gal');
   await check(() => document.querySelectorAll('.gal figure').length === 2, 'normal page: gallery');

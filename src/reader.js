@@ -170,6 +170,54 @@
     return s * (1 - Math.min(0.9, links / text));
   }
 
+  // Old Reddit's page for a post (old.reddit.com/r/x/comments/id/?limit=500): every comment is in the page, nested.
+  RD.oldThread = function (html) {
+    var doc = new DOMParser().parseFromString(html || '', 'text/html');
+    var te = doc.querySelector('#siteTable .thing.link');
+    if (!te) return { post: null, comments: [] };
+    var A = function (el, k) { return el.getAttribute(k) || ''; };
+    var self = te.querySelector('.expando .usertext-body .md');
+    var url = A(te, 'data-url'), isSelf = /^\/r\//.test(url) || te.classList.contains('self');
+    var d = {
+      id: A(te, 'data-fullname').replace(/^t3_/, ''), subreddit: A(te, 'data-subreddit'), author: A(te, 'data-author'),
+      title: ((te.querySelector('a.title') || {}).textContent || '').trim(), created_utc: (+A(te, 'data-timestamp') || 0) / 1000,
+      score: +A(te, 'data-score') || 0, num_comments: +A(te, 'data-comments-count') || 0, url: isSelf ? R.WWW + A(te, 'data-permalink') : url,
+      domain: A(te, 'data-domain'), permalink: A(te, 'data-permalink'), is_self: isSelf, selftext: self ? self.textContent : '',
+      selftext_html: self ? '<div class="md">' + self.innerHTML + '</div>' : null,
+      link_flair_text: ((te.querySelector('.linkflairlabel') || {}).textContent || '').trim(), over_18: te.classList.contains('over18'),
+      spoiler: te.classList.contains('spoiler'), stickied: te.classList.contains('stickied')
+    };
+    var post = R.post(d);
+    post.thin = true;   // no pictures or video details: keep the feed's copy of the post if there is one
+    function walk(el, depth) {
+      var entry = el.querySelector(':scope > .entry'), md = entry && entry.querySelector('.usertext-body .md');
+      var sc = entry && entry.querySelector('.score.unvoted');
+      var tm = entry && entry.querySelector('time');
+      var c = {
+        id: A(el, 'data-fullname').replace(/^t1_/, ''), name: A(el, 'data-fullname'), author: A(el, 'data-author') || '[deleted]',
+        score: sc ? parseInt(sc.getAttribute('title') || sc.textContent, 10) || 0 : 0, created: tm ? Date.parse(tm.getAttribute('datetime')) / 1000 : 0,
+        html: md ? md.innerHTML : '', body: md ? md.textContent.trim() : '', depth: depth,
+        op: !!(entry && entry.querySelector('.tagline .submitter')), parent: '', flair: '', pinned: el.classList.contains('stickied'),
+        mod: !!(entry && entry.querySelector('.tagline .moderator')), hidden: !sc, edited: false, replies: []
+      };
+      kids(el.querySelector(':scope > .child > .sitetable'), depth + 1).forEach(function (k) { k.parent = c.name; c.replies.push(k); });
+      return c;
+    }
+    function kids(table, depth) {
+      if (!table) return [];
+      var out = [];
+      Array.prototype.forEach.call(table.children, function (el) {
+        if (el.classList.contains('comment') && el.classList.contains('thing') && !el.classList.contains('deleted')) out.push(walk(el, depth));
+        else if (el.classList.contains('comment') && el.classList.contains('deleted')) {
+          // A removed comment with replies: keep it as a stub so the replies keep their place.
+          var w = walk(el, depth); if (w.replies.length) { w.author = '[deleted]'; w.html = '<p><em>Removed</em></p>'; out.push(w); }
+        }
+      });
+      return out;
+    }
+    return { post: post, comments: kids(doc.querySelector('.commentarea > .sitetable'), 0) };
+  };
+
   // Reader mode shows a piece one block to a card: a heading goes with what follows it; lists, quotes and pictures stand alone.
   RD.blocks = function (html) {
     var doc = new DOMParser().parseFromString('<div id="r">' + (html || '') + '</div>', 'text/html');

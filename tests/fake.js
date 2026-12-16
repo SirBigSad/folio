@@ -110,6 +110,19 @@
     var kids = d.replies && d.replies.data ? d.replies.data.children.map(function (c) { return shComment(c, depth + 1); }).join('') : '';
     return '<shreddit-comment author="' + a(d.author) + '" thingid="t1_' + d.id + '" depth="' + depth + '" score="' + d.score + '" created="' + new Date(d.created_utc * 1000).toISOString() + '"><div slot="comment"><p>' + d.body + '</p></div>' + kids + '</shreddit-comment>';
   }
+  // Old Reddit's page for a post, the way old.reddit.com writes it.
+  function oldComment(k, op) {
+    var d = k.data; if (k.kind !== 't1') return '';
+    var kids = d.replies && d.replies.data ? d.replies.data.children.map(function (c) { return oldComment(c, op); }).join('') : '';
+    return '<div class="thing comment noncollapsed" data-fullname="t1_' + d.id + '" data-author="' + a(d.author) + '"><p class="parent"></p><div class="entry unvoted"><p class="tagline"><a class="author' + (d.author === op ? ' submitter' : '') + '">' + d.author + '</a>' +
+      '<span class="score unvoted" title="' + d.score + '">' + d.score + ' points</span><time datetime="' + new Date(d.created_utc * 1000).toISOString() + '">1 hour ago</time></p>' +
+      '<form class="usertext"><div class="usertext-body"><div class="md"><p>' + d.body + '</p></div></div></form></div><div class="child">' + (kids ? '<div class="sitetable listing">' + kids + '</div>' : '') + '</div></div>';
+  }
+  function oldPage(d, list) {
+    return '<!doctype html><html><body class="comments-page"><div id="siteTable" class="sitetable linklisting"><div class="thing link' + (d.is_self ? ' self' : '') + '" data-fullname="t3_' + d.id + '" data-subreddit="' + a(d.subreddit) + '" data-author="' + a(d.author) + '" data-timestamp="' + d.created_utc * 1000 + '" data-score="' + d.score + '" data-comments-count="' + d.num_comments + '" data-url="' + a(d.is_self ? d.permalink : d.url) + '" data-domain="' + a(d.domain) + '" data-permalink="' + a(d.permalink) + '">' +
+      '<a class="title">' + d.title + '</a>' + (d.link_flair_text ? '<span class="linkflairlabel">' + d.link_flair_text + '</span>' : '') + '</div></div>' +
+      '<div class="commentarea"><div class="sitetable nestedlisting">' + list.map(function (c) { return oldComment(c, d.author); }).join('') + '<div class="thing morechildren"></div></div></div></body></html>';
+  }
   function shPage(inner) { return '<!doctype html><html><head><title>reddit</title></head><body><shreddit-app>' + inner + '</shreddit-app></body></html>'; }
 
   // Pick an answer for an address. With FAKE.block on, JSON is refused the way Reddit refused it on the owner's phone.
@@ -123,6 +136,10 @@
       var one = /\/r\/([A-Za-z0-9_]+)\/(hot|new|top|rising)?/.exec(url);
       if (G.FAKE.foreign && one) return { status: 200, body: shPage(P.filter(function (q) { return q.data.subreddit.toLowerCase() === one[1].toLowerCase(); }).map(function (q) { return shPost(q.data); }).join('')) };
       return { status: 200, body: shPage('<shreddit-ad-post post-title="Buy things"></shreddit-ad-post>' + P.map(function (q) { return shPost(q.data); }).join('') + '<faceplate-partial loading="lazy" src="/svc/shreddit/community-more-posts/hot/?after=dDNf&amp;name=books"></faceplate-partial>') };
+    }
+    if (G.FAKE && G.FAKE.htmlOnly && /^https:\/\/old\.reddit\.com\/.*\/comments\/([a-z0-9]+)/.test(url) && !/\.json/.test(url)) {
+      var om = /\/comments\/([a-z0-9]+)/.exec(url), op = P.filter(function (q) { return q.data.id === om[1]; })[0] || P[3];
+      return { status: 200, body: oldPage(op.data, om[1] === 'wood1' ? comments : comments.slice(0, 3)) };
     }
     if (G.FAKE && G.FAKE.htmlOnly && /\.rss/.test(url)) return { status: 404, body: '2026-12-16T02:47:37Z https://rss.reddit.com/ Not Found' };
     if (G.FAKE && G.FAKE.htmlOnly && /\.json/.test(url)) return { status: 403, body: '<html><style>.theme-light{}</style><body>Blocked</body></html>' };

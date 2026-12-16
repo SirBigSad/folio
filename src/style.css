@@ -493,3 +493,27 @@ html.ink .cb.op { background: var(--t-coral) !important; }
 #hover { border: 2px solid var(--edge); background: var(--card); }
 .subrow .ic { border: 2px solid var(--edge); }
 .empty h2 { font-weight: 800; }
+
+/* ---------- S Pen ink (build 10) ---------- */
+[data-ink] { position: relative; }
+svg.inkl { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; z-index: 3; }
+svg.inkl .hlp, svg.hand .hlp { mix-blend-mode: multiply; opacity: .45; }
+html.ink svg.inkl .hlp { mix-blend-mode: screen; opacity: .35; }
+.cm.folded > svg.inkl { display: none; }
+.inking .scroll { touch-action: none; }
+.inking .jump, .inking .rprog, .inking .markbar { display: none !important; }
+.inking .scroll { box-shadow: inset 0 0 0 3px var(--coral-pop); }
+.cbtn.pen.on { background: var(--coral-mid); }
+.page:not(.inking) .inkbar { display: none; }
+.inkbar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--sab) + 16px); z-index: 30; display: flex; align-items: center; gap: 8px; padding: 8px 10px;
+  border-radius: 999px; background: var(--card); border: 2px solid var(--edge); box-shadow: var(--lift); }
+.inkbar .dotc { width: 30px; height: 30px; border-radius: 50%; background: var(--c); border: 2px solid var(--edge); flex: none; }
+.inkbar .dotc.on { box-shadow: 0 0 0 3px var(--card), 0 0 0 5px var(--edge); }
+.inkbar .tl { width: 40px; height: 40px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; color: var(--ink); flex: none; }
+.inkbar .tl.on { background: var(--butter-mid); border: 2px solid var(--edge); }
+.inkbar .tl.done { width: auto; padding: 0 14px; border-radius: 999px; background: var(--coral-pop); border: 2px solid var(--edge); font-weight: 700; color: #2A120A; }
+.pad { position: relative; height: 150px; border-radius: 14px; border: 2px dashed var(--edge); background: var(--card); touch-action: none; overflow: hidden; }
+.pad svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.pad .hint { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); text-align: center; color: var(--ink3); font-family: var(--hand); font-size: 22px; pointer-events: none; }
+.margin svg.hand { display: block; max-width: 100%; height: auto; }
+.margin .mtxt { display: block; }

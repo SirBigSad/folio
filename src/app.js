@@ -181,8 +181,17 @@
           return { r: r, rss: true, text: r.text };
         });
       },
-      html: function () {
+      html: function (newOnly) {
+        if (newOnly === true) opts = Object.assign({}, opts, { newOnly: true });
         if (/^\/(api|subreddits)\//.test(path)) { var e0 = new Error('Not on Reddit\'s normal pages.'); e0.status = 404; return Promise.reject(e0); }
+        // A thread: Old Reddit's page first. It holds every comment (up to 500), nested, with no "more" buttons.
+        if (/\/comments\//.test(path) && !opts.next && !opts.newOnly) {
+          var q = 'limit=500&sort=' + encodeURIComponent(query.sort || 'confidence') + (opts.deep ? '&depth=20' : '') + (query.context ? '&context=' + query.context : '');
+          return NET.get('https://old.reddit.com' + path.replace(/\.json$/, '').replace(/\/$/, '') + '/?' + q, { ttl: opts.deep ? 0 : opts.ttl, raw: true, prio: opts.prio }).then(function (r) {
+            if ((r.text || '').indexOf('commentarea') < 0) throw new Error('no old page');
+            return { r: r, html: true, old: true, text: r.text };
+          }).catch(function () { return tries.html.call(null, true); });
+        }
         // "#folio-more" (never sent to Reddit) asks Folio's browser to keep loading comments for longer.
         return NET.get(opts.next ? R.WWW + opts.next : htmlUrl(path, query) + (opts.deep ? '#folio-more' : ''), { ttl: opts.deep ? 0 : opts.ttl, raw: true, prio: opts.prio }).then(function (r) {
           if ((r.text || '').indexOf('<shreddit-') < 0) { var e = new Error('Reddit\'s page had no posts Folio could read.'); e.status = -1; e.detail = (r.text || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120); throw e; }
@@ -218,7 +227,7 @@
   };
   // Turn whatever answered into posts.
   A.listOf = function (got) { return got.html ? F.RD.shreddit(got.text) : got.rss ? R.atom(got.text) : R.listing(got.json); };
-  A.threadOf = function (got) { return got.html ? F.RD.shredditThread(got.text) : got.rss ? R.atomThread(got.text) : R.thread(got.json); };
+  A.threadOf = function (got) { return got.old ? F.RD.oldThread(got.text) : got.html ? F.RD.shredditThread(got.text) : got.rss ? R.atomThread(got.text) : R.thread(got.json); };
 
   // ---------- tabs ----------
   A.drawHome = function (keep) {
@@ -230,7 +239,7 @@
   };
   A.drawTab = function (t) {
     if (t === 'feed') return A.drawHome();
-    if (t === 'saved') { $('#tab-saved').innerHTML = U.savedTab(search.savedQ || ''); return; }
+    if (t === 'saved') { $('#tab-saved').innerHTML = U.savedTab(search.savedQ || '', search.inkOnly); return; }
     if (t === 'search') { $('#tab-search').innerHTML = U.searchTab(search); $('#dock').innerHTML = U.searchDock(search); return; }
     if (t === 'settings') $('#tab-settings').innerHTML = U.settingsTab();
   };
@@ -273,6 +282,7 @@
     return item;
   }
   function popPage(now) {
+    if (F.INK) F.INK.on = false;
     var it = stack.pop();
     if (!it) return;
     stopMedia(it.el);
@@ -335,7 +345,8 @@
     var stored = ST_thread(th.id);
     var use = function (T, at, offline) {
       // An RSS copy has fewer details: keep the fuller post from the feed if there is one.
-      if (T.post && !(T.post.rss && th.post && !th.post.rss)) { th.post = T.post; U.keep(T.post); }
+      if (T.post && !((T.post.rss || T.post.thin) && th.post && !th.post.rss && !th.post.thin)) { th.post = T.post; U.keep(T.post); }
+      else if (T.post && th.post && T.post.thin) { th.post.comments = Math.max(th.post.comments || 0, T.post.comments || 0); }
       if (th.post) ME.markRead(th.post.id);
       th.comments = T.comments;
       th.offline = offline ? at : 0;
@@ -345,15 +356,15 @@
     A.getList(path, ask, how).then(function (got) {
       th.deeping = false;
       var T = A.threadOf(got);
-      th.rss = !!got.rss; th.html = !!got.html;
+      th.rss = !!got.rss; th.html = !!got.html; th.old = !!got.old;
       use(T, got.r.at, got.r.offline);
       it.redraw();
-      if (ME.isSaved(th.id)) { if (got.html) F.ST.putJ('thread-' + th.id, { at: Date.now(), html: got.text }); else keepOffline(th.id, got.rss ? null : got.json, got.rss ? got.text : null); }
+      if (ME.isSaved(th.id)) { if (got.html) F.ST.putJ('thread-' + th.id, { at: Date.now(), html: got.text, old: !!got.old }); else keepOffline(th.id, got.rss ? null : got.json, got.rss ? got.text : null); }
       autoplay(it);
     }).catch(function (err) {
       th.deeping = false;
       if (deep && th.comments) { A.toast('Reddit sent no more comments'); return it.redraw(); }
-      if (stored) { use(stored.json ? R.thread(stored.json) : stored.html ? F.RD.shredditThread(stored.html) : R.atomThread(stored.rss), stored.at, true); th.rss = !stored.json; }
+      if (stored) { use(stored.json ? R.thread(stored.json) : stored.html ? (stored.old ? F.RD.oldThread(stored.html) : F.RD.shredditThread(stored.html)) : R.atomThread(stored.rss), stored.at, true); th.rss = !stored.json; }
       else th.cerr = err.message + (err.detail ? ' (' + err.detail + ')' : '');
       it.redraw();
     });
@@ -366,6 +377,7 @@
   }
 
   function wireThread(it) {
+    if (F.INK) F.INK.attach(it, 't:');
     var sc = $('.scroll', it.el);
     var gal = $('[data-gal]', it.el);
     if (gal) gal.addEventListener('scroll', function () {
@@ -453,6 +465,7 @@
     sc.addEventListener('scroll', upd, { passive: true });
     upd();
     underline(it);
+    if (F.INK) F.INK.attach(it, 'r:');
   }
   // Puts each underline back on the words it was made on (they may cross links or bold words).
   function underline(it) {
@@ -486,13 +499,22 @@
     if (q && card && t.s.post) { picked = { b: +card.getAttribute('data-b'), q: q.slice(0, 400) }; bar.classList.remove('hidden'); }
     else if (!q) setTimeout(function () { if (!window.getSelection().toString().trim()) { bar.classList.add('hidden'); } }, 400);
   });
+  // The margin-note sheet: a handwriting pad for the S Pen, and a typed line if you like.
+  var pad = null;
+  function openMarkSheet(p, k, q) {
+    A.openSheet(U.markSheet(p, k, q));
+    var m = k >= 0 ? ME.marksOf(p.id)[k] : null;
+    pad = F.INK.pad($('#markpad'), m && m.ink ? m.ink.slice() : []);
+  }
+  A.topIs = function (it) { return top() === it; };
+  function redrawBar() { var t = top(), b = t && $('.inkbar', t.el); if (b) b.outerHTML = F.INK.bar(); }
   function addMark(withNote) {
     var t = top(); if (!t || !picked || !t.s.post) return;
     var p = t.s.post, pk = picked;
     picked = null;
     if (!ME.isSaved(p.id)) { ME.save(p); F.AUTH.saveRemote(p, true); }
     if (window.getSelection) window.getSelection().removeAllRanges();
-    if (withNote) { A.openSheet(U.markSheet(p, -1, pk.q)); A.pendingMark = pk; setTimeout(function () { var x = $('#marktext'); if (x) x.focus(); }, 350); return; }
+    if (withNote) { A.pendingMark = pk; openMarkSheet(p, -1, pk.q); return; }
     ME.addMark(p.id, pk.b, pk.q, '');
     NAT.haptic('confirm');
     t.redraw();
@@ -890,10 +912,21 @@
     notesave: function (el) { ME.setNote(el.getAttribute('data-id'), $('#notetext').value); A.closeSheet(); NAT.haptic('confirm'); A.toast('Note kept'); refresh(); },
     markadd: function () { addMark(false); },
     marknote: function () { addMark(true); },
-    mark: function (el) { var t = top(); if (!t || !t.s.post) return; A.pendingMark = null; A.openSheet(U.markSheet(t.s.post, +el.getAttribute('data-k'))); },
+    mark: function (el) { var t = top(); if (!t || !t.s.post) return; A.pendingMark = null; openMarkSheet(t.s.post, +el.getAttribute('data-k')); },
+    padundo: function () { if (pad) pad.undo(); },
+    padclear: function () { if (pad) pad.clear(); },
+    // Drawing mode: the pen button, the colours, highlighter, eraser, undo, done.
+    ink: function () { var t = top(); if (!t || !t.s.post) return; F.INK.on = !F.INK.on; if (F.INK.on && F.INK.tool === 'erase') F.INK.tool = 'pen'; NAT.haptic('click'); t.redraw(); if (F.INK.on) A.toast('Draw with the S Pen. A finger scrolls; the side button erases.'); },
+    inkc: function (el) { F.INK.color = el.getAttribute('data-c'); F.INK.tool = 'pen'; NAT.haptic('seg'); redrawBar(); },
+    inkt: function (el) { var v = el.getAttribute('data-t'); F.INK.tool = F.INK.tool === v ? 'pen' : v; NAT.haptic('seg'); redrawBar(); },
+    inkundo: function () { var t = top(); if (!t || !t.s.post) return; if (F.INK.undo(t.s.post.id, t.kind === 'reader' ? 'r:' : 't:')) { F.INK.paint(t.el, t.s.post, t.kind === 'reader' ? 'r:' : 't:'); NAT.haptic('tick'); } },
+    inkdone: function () { var t = top(); F.INK.on = false; if (t) t.redraw(); var n = t && t.s.post ? F.INK.count(t.s.post.id) : 0; if (n) A.toast('Kept with the post in Bookmarks'); },
+    inkonly: function (el) { search.inkOnly = el.getAttribute('data-v') === '1'; A.drawTab('saved'); },
     marksave: function (el) {
       var t = top(), k = +el.getAttribute('data-k'), n = $('#marktext').value.trim(); if (!t || !t.s.post) return;
-      if (k < 0 && A.pendingMark) ME.addMark(t.s.post.id, A.pendingMark.b, A.pendingMark.q, n); else ME.setMark(t.s.post.id, k, n);
+      var ink = pad ? pad.strokes.slice() : [];
+      if (k < 0 && A.pendingMark) ME.addMark(t.s.post.id, A.pendingMark.b, A.pendingMark.q, n, ink); else ME.setMark(t.s.post.id, k, n, ink);
+      pad = null;
       A.pendingMark = null; A.closeSheet(); NAT.haptic('confirm'); t.redraw();
     },
     markdel: function (el) { var t = top(); if (!t || !t.s.post) return; ME.delMark(t.s.post.id, +el.getAttribute('data-k')); A.closeSheet(); t.redraw(); },
