@@ -17,12 +17,12 @@ const fake = fs.readFileSync(path.join(__dirname, 'fake.js'), 'utf8');
 const bridge = `
 window.__nat = { calls: [] };
 window.Native = {
-  fetch(id, url, o) { window.__nat.calls.push(url); const a = FAKE.answer(url); setTimeout(() => F.NAT._done(id, JSON.stringify({ status: a.status, headers: a.headers || {}, body: a.body })), 60); },
+  fetch(id, url, o) { window.__nat.calls.push(url); if (localStorage.getItem('fakeneeds') === '1' && url.startsWith('https://www.reddit.com/')) { setTimeout(() => F.NAT._done(id, JSON.stringify({ status: 403, headers: {}, body: '', pipe: 'needs-you' })), 60); return; } const a = FAKE.answer(url); setTimeout(() => F.NAT._done(id, JSON.stringify({ status: a.status, headers: a.headers || {}, body: a.body })), 60); },
   get(k) { const v = localStorage.getItem('t.' + k); return v === null ? '' : v; },
   put(k, v) { localStorage.setItem('t.' + k, v); return true; },
   del(k) { localStorage.removeItem('t.' + k); return true; },
   haptic(k) { window.__nat.calls.push('haptic:' + k); }, openUrl(u) { window.__nat.calls.push('open:' + u); }, share() {}, wifi() { return true; }, online() { return true; },
-  bars() {}, canBack(b) { window.__nat.back = b; }, secretGet() { return ''; }, secretPut() {}, saveFile(n, t) { window.__nat.saved = t; return 'ok'; }, openFile() { return 'ok'; }, takeOAuth() { return ''; }
+  bars() {}, showReddit() { window.__nat.shown = true; }, pipeRetry() {}, canBack(b) { window.__nat.back = b; }, secretGet() { return ''; }, secretPut() {}, saveFile(n, t) { window.__nat.saved = t; return 'ok'; }, openFile() { return 'ok'; }, takeOAuth() { return ''; }
 };`;
 let errors = [], n = 0;
 (async () => {
@@ -163,6 +163,15 @@ let errors = [], n = 0;
   await check(() => /RSS feed:<\/b> works/.test(document.querySelector('#tab-settings').innerHTML), 'connection check reports');
   await shot('netcheck');
   await page.evaluate(() => { FAKE.block = false; localStorage.removeItem('fakeblock'); F.APP.rssUntil = 0; F.NET.forgetAll(); F.APP.tab('feed'); });
+  // Reddit wants a person to pass its check: the card says so and opens Reddit
+  await page.evaluate(() => { localStorage.setItem('fakeneeds', '1'); localStorage.setItem('fakeblock', '1'); F.NET.clearSnaps(); });
+  await page.reload(); await page.waitForSelector('[data-act="showreddit"]');
+  await shot('needs-you');
+  await tap('.empty [data-act="showreddit"]');
+  await check(() => window.__nat.shown === true, 'Open Reddit once asks Android to show the page');
+  await page.evaluate(() => { localStorage.removeItem('fakeneeds'); localStorage.removeItem('fakeblock'); FAKE.block = false; F.APP.pipeReady(); });
+  await page.waitForSelector('#tab-feed .post');
+  await check(() => !document.querySelector('#tab-feed .banner.sky'), 'after the check: normal reading again');
   // Reload: everything kept
   await page.reload(); await page.waitForSelector('.post');
   await check(() => F.ME.subs.length === 5 && F.ME.saved.length === 1, 'kept after reopening');

@@ -97,7 +97,9 @@
     if (fd.digest) h += '<div class="banner butter">' + I('stack') + '<span><b>Calm Digest</b> · ' + fd.posts.length + ' of ' + ME.set.digestN + ' posts</span></div>';
     if (fd.src.type === 'saved' && !fd.posts.length) return h + '<div class="empty">' + I('mark') + '<h2>Nothing saved yet</h2><p>Tap the bookmark on any post to keep it here, with comments, for offline reading.</p></div>';
     if (!fd.posts.length && fd.loading) return h + '<div class="list"><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>';
-    if (!fd.posts.length && fd.err) return h + '<div class="empty"><h2>Could not load</h2><p>' + e(fd.err) + '</p><button class="btn main" data-act="retry">Try again</button></div>';
+    if (!fd.posts.length && fd.err && F.APP.needsYou) return h + '<div class="empty">' + I('globe') + '<h2>Reddit wants a quick check</h2><p>Reddit only lets real browsers read without an account. Folio opens Reddit in its own little browser so Reddit can check it. Do this once; Folio remembers it.</p>' +
+      '<button class="btn main" data-act="showreddit">Open Reddit once</button><p class="small" style="margin-top:14px">If Reddit shows a puzzle, solve it, then tap Done at the top.</p><button class="pill ghost" data-act="retry">Try again</button></div>';
+    if (!fd.posts.length && fd.err) return h + '<div class="empty"><h2>Could not load</h2><p>' + e(fd.err) + '</p><button class="btn main" data-act="retry">Try again</button><p class="small" style="margin-top:14px">Still stuck? <span class="lnk" data-act="showreddit">Open Reddit once</span> so Reddit can check Folio\'s browser.</p></div>';
     if (!fd.posts.length && fd.needSubs) return h + U.noSubs();
     if (!fd.posts.length && fd.done) return h + '<div class="empty"><h2>Nothing here</h2><p>' + (fd.muted ? fd.muted + ' posts were hidden by your mute filters. ' : '') + 'Try another sort.</p></div>';
     h += '<div class="list">';

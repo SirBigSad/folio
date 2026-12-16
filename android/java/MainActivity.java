@@ -70,6 +70,7 @@ public class MainActivity extends Activity {
 
     private WebView web;
     private FrameLayout box;
+    private RedditPipe pipe;
     static String VERSION = "1";
     private boolean ready;
     private final ExecutorService net = Executors.newFixedThreadPool(4);
@@ -88,6 +89,10 @@ public class MainActivity extends Activity {
         try { VERSION = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception ignored) { }
         box = new FrameLayout(this);
         setContentView(box);
+        pipe = new RedditPipe(this, box, new RedditPipe.Sink() {
+            @Override public void deliver(String id, String result) { js("F.NAT._done(" + JSONObject.quote(id) + "," + result + ")"); }
+            @Override public void tell(String code) { js(code); }
+        });
         edgeToEdge();
         takeIntent(getIntent());
         makeWeb();
@@ -133,7 +138,8 @@ public class MainActivity extends Activity {
     }
 
     // ---------- edge to edge ----------
-    private int insetTop, insetBottom;
+    private int insetTop, insetBottom, topPx;
+    int topInsetPx() { return topPx; }
     private void edgeToEdge() {
         if (Build.VERSION.SDK_INT < 30) {
             getWindow().setStatusBarColor(barsBg);
@@ -152,6 +158,7 @@ public class MainActivity extends Activity {
             boolean kb = ime.bottom > i.bottom;
             insetBottom = kb ? 0 : Math.round(i.bottom / density);
             v.setPadding(0, 0, 0, kb ? ime.bottom : 0);
+            topPx = i.top;
             sendInsets();
             return ins;
         });
@@ -180,6 +187,8 @@ public class MainActivity extends Activity {
     // ---------- the back gesture ----------
     // While the page has somewhere to go back to, Folio takes the gesture (and on Android 14 shows the page shrinking
     // as you swipe). On the main feed it lets go, so Android's own back closes the app.
+    /** While Reddit's page is shown, the back gesture closes it. */
+    void holdBack(boolean on) { if (on) setBack(true); else js("F.APP.backState()"); }
     private void setBack(boolean on) {
         if (Build.VERSION.SDK_INT < 33 || on == backOn) { backOn = on; return; }
         backOn = on;
@@ -187,12 +196,12 @@ public class MainActivity extends Activity {
         if (on) {
             if (Build.VERSION.SDK_INT >= 34) {
                 backCb = new OnBackAnimationCallback() {
-                    @Override public void onBackInvoked() { js("F.APP.back()"); }
+                    @Override public void onBackInvoked() { if (pipe.showing()) pipe.closeOverlay(); else js("F.APP.back()"); }
                     @Override public void onBackProgressed(BackEvent e) { js("F.APP.backProgress(" + e.getProgress() + "," + (e.getSwipeEdge() == BackEvent.EDGE_LEFT) + ")"); }
                     @Override public void onBackCancelled() { js("F.APP.backCancel()"); }
                 };
             } else {
-                backCb = (OnBackInvokedCallback) () -> js("F.APP.back()");
+                backCb = (OnBackInvokedCallback) () -> { if (pipe.showing()) pipe.closeOverlay(); else js("F.APP.back()"); };
             }
             d.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, (OnBackInvokedCallback) backCb);
         } else if (backCb != null) {
@@ -202,6 +211,7 @@ public class MainActivity extends Activity {
     }
     @SuppressWarnings("deprecation")
     @Override public void onBackPressed() {
+        if (pipe != null && pipe.showing()) { pipe.closeOverlay(); return; }
         if (web == null || !ready) { super.onBackPressed(); return; }
         web.evaluateJavascript("F.APP.back()", v -> { if (!"true".equals(v)) MainActivity.super.onBackPressed(); });
     }
@@ -221,6 +231,11 @@ public class MainActivity extends Activity {
         if (i == null || i.getData() == null) return;
         Uri u = i.getData();
         if ("folio".equals(u.getScheme()) && "oauth-callback".equals(u.getHost())) pendingOAuth = u.toString();
+    }
+
+    @Override protected void onPause() {
+        super.onPause();
+        try { android.webkit.CookieManager.getInstance().flush(); } catch (Exception ignored) { }
     }
 
     @Override protected void onResume() {
@@ -284,6 +299,8 @@ public class MainActivity extends Activity {
     class Bridge {
         /** An HTTP request off the main thread; the answer goes to F.NAT._done(id, {status, headers, body}). */
         @JavascriptInterface public void fetch(final String id, final String url, final String opts) {
+            // Guest reading of www.reddit.com goes through the hidden browser, which can pass Reddit's check.
+            if (url != null && (url.startsWith("https://www.reddit.com/") && !url.contains("/api/v1/access_token"))) { pipe.fetch(id, url, opts); return; }
             net.execute(() -> {
                 JSONObject res = new JSONObject();
                 HttpURLConnection c = null;
@@ -398,6 +415,9 @@ public class MainActivity extends Activity {
                 applyBars();
             });
         }
+        @JavascriptInterface public void showReddit() { pipe.show(); }
+        @JavascriptInterface public void pipeRetry() { pipe.retry(); }
+        @JavascriptInterface public String pipeState() { return String.valueOf(pipe.state); }
         @JavascriptInterface public void canBack(boolean on) { main.post(() -> setBack(on)); }
         @JavascriptInterface public String takeOAuth() { String u = pendingOAuth; pendingOAuth = null; return u == null ? "" : u; }
         @JavascriptInterface public void setUser(String u) {

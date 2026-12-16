@@ -126,6 +126,7 @@
     if (A.useRss()) return rss().catch(lastCopy);
     return NET.get(url, { ttl: opts.ttl, prio: opts.prio }).then(function (r) { return { r: r, json: r.json }; }, function (err) {
       if (signed || !refused(err)) throw err;
+      if (err.detail === 'needs-you') A.needsYou = true;
       A.rssUntil = Date.now() + 30 * 60000;
       return rss().catch(function (e2) { return lastCopy(err.detail ? err : e2); });
     });
@@ -674,7 +675,8 @@
       A.load(fd, false, t.redraw);
       t.redraw();
     },
-    retry: function () { var t = top(); if (t && t.kind === 'feedpage') { A.load(t.s, t.s.posts.length > 0, t.redraw); t.redraw(); } else { A.load(home, home.posts.length > 0, function () { A.drawHome(true); }); A.drawHome(true); } },
+    showreddit: function () { NAT.call('showReddit'); },
+    retry: function () { NAT.call('pipeRetry'); A.rssUntil = 0; var t = top(); if (t && t.kind === 'feedpage') { A.load(t.s, t.s.posts.length > 0, t.redraw); t.redraw(); } else { A.load(home, home.posts.length > 0, function () { A.drawHome(true); }); A.drawHome(true); } },
     newdigest: function () { NET.forgetAll(); home = new Feed(home.src, home.sort, home.t); A.load(home, false, function () { A.drawHome(true); }); A.drawHome(true); $('#tab-feed').scrollTop = 0; },
     feeds: function () { A.openSheet(U.feedsSheet()); },
     sub: function (el) { if (sheetOn) A.closeSheet(); A.openFeed({ type: 'sub', name: el.getAttribute('data-sub') }); },
@@ -819,7 +821,7 @@
     // Three plain requests straight to Reddit (not through the queue), to see what it answers this phone.
     netcheck: function () {
       var subs = ME.subs.length ? ME.subs[0] : 'books';
-      var tries = [['Normal pages', 'https://www.reddit.com/r/' + subs + '/hot.json?limit=1&raw_json=1'], ['Old Reddit', 'https://old.reddit.com/r/' + subs + '/hot.json?limit=1&raw_json=1'], ['RSS feed', 'https://www.reddit.com/r/' + subs + '/hot/.rss?limit=1']];
+      var tries = [['Through Folio\'s browser', 'https://www.reddit.com/r/' + subs + '/hot.json?limit=1&raw_json=1'], ['Old Reddit, direct', 'https://old.reddit.com/r/' + subs + '/hot.json?limit=1&raw_json=1'], ['RSS feed', 'https://www.reddit.com/r/' + subs + '/hot/.rss?limit=1']];
       U.netcheck = 'Checking…'; refresh();
       Promise.all(tries.map(function (t) {
         return NAT.fetch(t[1], {}).then(function (r) {
@@ -991,6 +993,18 @@
     setTimeout(function () { resetPeek(true); }, 260);
   };
   A.leaving = function () { };
+  // The hidden Reddit browser passed Reddit's check: read normally again.
+  A.needsYou = false;
+  A.pipeReady = function () {
+    var was = A.needsYou || A.useRss() || (home && home.err);
+    A.needsYou = false; A.rssUntil = 0;
+    if (!was) return;
+    NET.forgetAll();
+    home = new Feed(home.src, home.sort, home.t);
+    A.load(home, false, function () { if (tab === 'feed' && !stack.length) A.drawHome(true); });
+    if (tab === 'feed' && !stack.length) A.drawHome(true);
+  };
+  A.pipeNeedsYou = function () { A.needsYou = true; refresh(); };
   A.back2 = function () { A.look(); };
 
   // ---------- start ----------

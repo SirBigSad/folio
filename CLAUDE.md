@@ -42,7 +42,7 @@ Java and manifest changes can only be compiled in CI. The keystore `android/rele
 
 ## Reddit access
 
-Guest mode reads public `.json` pages with no account. Signing in needs the owner's own Reddit "installed app" id with redirect `folio://oauth-callback`; Reddit now asks new apps to request API access. There is no shared key and no server.
+Guest mode reads public `.json` pages with no account, through `RedditPipe.java`: a hidden WebView that opens reddit.com (passing Reddit's browser check) and fetches from inside it, same-origin. Reddit sent a JS check page to plain HTTP requests (build 2 on the phone). `Native.showReddit` shows that page when Reddit wants a person. RSS (`R.atom`) is the second route. Signing in needs the owner's own Reddit "installed app" id with redirect `folio://oauth-callback`; Reddit now asks new apps to request API access. There is no shared key and no server.
 
 ## Not built yet (from the spec)
 

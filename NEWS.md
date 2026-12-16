@@ -1,9 +1,7 @@
-## Folio build 2: reading Reddit when it refuses guests
+## Folio build 3: reading Reddit through Folio's own browser
 
-- Reddit refused Folio's requests on the first phone test ("That community is private or Reddit refused the request"). Folio now introduces itself to Reddit like the phone's own browser.
-- If Reddit still refuses, Folio tries old.reddit.com, then Reddit's public RSS feeds. RSS always works but has fewer details: no vote or comment counts, and comments come as one plain list. A blue note says when this is happening.
-- Settings, About: new "Check connection" button. It asks Reddit three ways and shows exactly what Reddit answered. Send a screenshot of it if posts still don't load.
-- Errors now show Reddit's own words.
-- Searching for a community still lets you add it by name when Reddit's search won't answer.
+- Reddit now shows guests a "prove you're a real browser" page instead of posts. Folio now keeps a small hidden browser that opens Reddit once, passes that check like any phone browser, and then reads posts from inside it.
+- If Reddit wants a person (a puzzle), Folio shows "Reddit wants a quick check" with an "Open Reddit once" button. Pass the check, tap Done at the top, and the feed loads. The phone remembers it.
+- The RSS route from build 2 stays as a backup.
 
 Not yet tried on a phone.

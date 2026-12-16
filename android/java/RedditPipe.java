@@ -1,0 +1,210 @@
+package com.sirbigsad.folio;
+
+import android.annotation.SuppressLint;
+import android.graphics.Color;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.Gravity;
+import android.view.View;
+import android.webkit.CookieManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+
+/**
+ * Reddit checks guests with a small page that only a real browser can pass. This is that browser: a hidden WebView
+ * that opens reddit.com once, lets Reddit's check run, and then asks for posts from inside reddit.com itself,
+ * exactly as a browser tab would. If Reddit shows a puzzle, the page is shown to you to pass once (show()).
+ */
+class RedditPipe {
+    interface Sink { void deliver(String id, String resultJson); void tell(String js); }
+
+    static final String HOME = "https://www.reddit.com/";
+    private final MainActivity act;
+    private final FrameLayout box;
+    private final Sink sink;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private WebView view;
+    private LinearLayout overlay;
+    /** 0 not started, 1 opening reddit.com, 2 ready, 3 Reddit wants you to look (or it never got ready). */
+    int state = 0;
+    private int step = 0;
+    private final ArrayList<String[]> waiting = new ArrayList<>();
+    private final HashMap<String, Runnable> timers = new HashMap<>();
+
+    RedditPipe(MainActivity a, FrameLayout box, Sink sink) { this.act = a; this.box = box; this.sink = sink; }
+
+    /** A request for www.reddit.com. Runs now if the pipe is ready, or after it is. */
+    void fetch(String id, String url, String opts) {
+        main.post(() -> {
+            if (state == 2) { run(id, url, opts); return; }
+            waiting.add(new String[]{id, url, opts});
+            if (state == 0) open();
+            else if (state == 3) flushFailed();
+        });
+    }
+
+    @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
+    private void open() {
+        state = 1;
+        step = 0;
+        if (view == null) {
+            view = new WebView(act);
+            WebSettings s = view.getSettings();
+            s.setJavaScriptEnabled(true);
+            s.setDomStorageEnabled(true);
+            s.setBlockNetworkImage(true);
+            s.setMediaPlaybackRequiresUserGesture(true);
+            try { s.setUserAgentString(WebSettings.getDefaultUserAgent(act).replace("; wv)", ")")); } catch (Exception ignored) { }
+            CookieManager.getInstance().setAcceptCookie(true);
+            view.addJavascriptInterface(new Pipe(), "FolioPipe");
+            view.setWebViewClient(new WebViewClient() {
+                @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+                    String u = r.getUrl().toString();
+                    return !(u.startsWith("https://www.reddit.com/") || u.startsWith("https://reddit.com/"));
+                }
+                @Override public void onPageFinished(WebView v, String url) { if (state != 2) probeSoon(900); }
+            });
+            // Behind the reader, one pixel, out of sight: it only has to run, not be seen.
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(1, 1);
+            view.setAlpha(0f);
+            box.addView(view, 0, lp);
+        }
+        // Light first (robots.txt); the full front page only if Reddit wants its check to run.
+        view.loadUrl(HOME + "robots.txt");
+        main.postDelayed(giveUp, 25000);
+    }
+
+    private final Runnable giveUp = () -> {
+        if (state != 1) return;
+        if (step == 0) { step = 1; view.loadUrl(HOME); main.postDelayed(this.giveUpLater, 20000); return; }
+    };
+    private final Runnable giveUpLater = () -> {
+        if (state != 1) return;
+        state = 3;
+        flushFailed();
+        sink.tell("F.APP.pipeNeedsYou && F.APP.pipeNeedsYou()");
+    };
+
+    private void probeSoon(long ms) {
+        main.postDelayed(() -> {
+            if (state == 2 || view == null) return;
+            view.evaluateJavascript("(function(){fetch('/r/books/hot.json?limit=1&raw_json=1',{credentials:'include'})"
+                    + ".then(function(r){return r.text().then(function(t){try{JSON.parse(t);FolioPipe.probe(r.status===200)}catch(e){FolioPipe.probe(false)}})})"
+                    + ".catch(function(){FolioPipe.probe(false)})})()", null);
+        }, ms);
+    }
+
+    private void ready() {
+        if (state == 2) return;
+        state = 2;
+        hideOverlay();
+        ArrayList<String[]> w = new ArrayList<>(waiting);
+        waiting.clear();
+        for (String[] r : w) run(r[0], r[1], r[2]);
+        sink.tell("F.APP.pipeReady && F.APP.pipeReady()");
+    }
+    private void notYet() {
+        if (state == 2) return;
+        // Robots.txt did not do it: open the front page so Reddit's check can run (once).
+        if (step == 0) { step = 1; view.loadUrl(HOME); main.postDelayed(giveUpLater, 20000); }
+    }
+
+    /** Every request still waiting is answered "no", so the page can try its RSS route or say what happened. */
+    private void flushFailed() {
+        ArrayList<String[]> w = new ArrayList<>(waiting);
+        waiting.clear();
+        for (String[] r : w) sink.deliver(r[0], "{\"status\":403,\"headers\":{},\"body\":\"Reddit is checking that Folio is a real browser. Tap Open Reddit once.\",\"pipe\":\"needs-you\"}");
+    }
+
+    private void run(String id, String url, String opts) {
+        String method = "GET", headers = "{}", body = "";
+        try {
+            JSONObject o = new JSONObject(opts == null || opts.isEmpty() ? "{}" : opts);
+            method = o.optString("method", "GET");
+            JSONObject h = o.optJSONObject("headers");
+            if (h != null) headers = h.toString();
+            body = o.optString("body", "");
+        } catch (Exception ignored) { }
+        String path = url.replaceFirst("^https://(www\\.)?reddit\\.com", "");
+        String js = "(function(){var id=" + JSONObject.quote(id) + ";"
+                + "fetch(" + JSONObject.quote(path) + ",{method:" + JSONObject.quote(method) + ",credentials:'include',headers:" + headers
+                + (method.equals("POST") ? ",body:" + JSONObject.quote(body) : "") + "})"
+                + ".then(function(r){var h={};r.headers.forEach(function(v,k){h[k]=v});return r.text().then(function(t){FolioPipe.done(id,JSON.stringify({status:r.status,headers:h,body:t}))})})"
+                + ".catch(function(e){FolioPipe.done(id,JSON.stringify({status:0,headers:{},body:''}))})})()";
+        Runnable late = () -> { if (timers.remove(id) != null) sink.deliver(id, "{\"status\":0,\"headers\":{},\"body\":\"\"}"); };
+        timers.put(id, late);
+        main.postDelayed(late, 30000);
+        view.evaluateJavascript(js, null);
+    }
+
+    class Pipe {
+        @JavascriptInterface public void done(String id, String result) {
+            main.post(() -> {
+                Runnable t = timers.remove(id);
+                if (t == null) return;
+                main.removeCallbacks(t);
+                sink.deliver(id, result);
+            });
+        }
+        @JavascriptInterface public void probe(boolean ok) { main.post(() -> { if (ok) ready(); else notYet(); }); }
+    }
+
+    // ---------- showing the page to you, when Reddit wants a person ----------
+    void show() {
+        main.post(() -> {
+            if (view == null) open();
+            state = 1;
+            step = 1;
+            view.getSettings().setBlockNetworkImage(false);
+            box.removeView(view);
+            overlay = new LinearLayout(act);
+            overlay.setOrientation(LinearLayout.VERTICAL);
+            overlay.setBackgroundColor(Color.WHITE);
+            LinearLayout bar = new LinearLayout(act);
+            bar.setGravity(Gravity.CENTER_VERTICAL);
+            int pad = Math.round(12 * act.getResources().getDisplayMetrics().density);
+            bar.setPadding(pad, pad + act.topInsetPx(), pad, pad);
+            TextView t = new TextView(act);
+            t.setText("Pass Reddit's check once, then tap Done");
+            t.setTextColor(0xFF1E1D1B);
+            t.setTextSize(15);
+            bar.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
+            Button done = new Button(act);
+            done.setText("Done");
+            done.setOnClickListener(v -> { hideOverlay(); probeSoon(100); });
+            bar.addView(done);
+            overlay.addView(bar, new LinearLayout.LayoutParams(-1, -2));
+            view.setAlpha(1f);
+            overlay.addView(view, new LinearLayout.LayoutParams(-1, 0, 1));
+            box.addView(overlay, new FrameLayout.LayoutParams(-1, -1));
+            act.holdBack(true);
+            view.loadUrl(HOME);
+        });
+    }
+    private void hideOverlay() {
+        if (overlay == null) return;
+        overlay.removeView(view);
+        box.removeView(overlay);
+        overlay = null;
+        act.holdBack(false);
+        view.setAlpha(0f);
+        view.getSettings().setBlockNetworkImage(true);
+        box.addView(view, 0, new FrameLayout.LayoutParams(1, 1));
+    }
+    boolean showing() { return overlay != null; }
+    void closeOverlay() { main.post(() -> { hideOverlay(); probeSoon(100); }); }
+    /** Start again (after "Try again" or Done): forget that it failed. */
+    void retry() { main.post(() -> { if (state == 3) { state = 1; step = 1; probeSoon(100); main.postDelayed(giveUpLater, 15000); } }); }
+}

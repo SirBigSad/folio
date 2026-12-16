@@ -147,12 +147,13 @@
         return pump();
       }
       // Guest refused on www: try old.reddit.com once.
-      if ((r.status === 403 || r.status === 401) && /^https:\/\/www\.reddit\.com\//.test(job.url) && !job.alt && !(F.AUTH && F.AUTH.signed())) {
+      if ((r.status === 403 || r.status === 401) && r.pipe !== 'needs-you' && /^https:\/\/www\.reddit\.com\//.test(job.url) && !job.alt && !(F.AUTH && F.AUTH.signed())) {
         job.alt = true;
         job.url = job.url.replace('https://www.reddit.com/', 'https://old.reddit.com/');
         queue.unshift(job);
         return pump();
       }
+      if (r.pipe === 'needs-you') return fail(job, 403, 'Reddit wants to check that Folio is a real browser.', 'needs-you');
       var why = r.status === 403 ? 'That community is private or Reddit refused the request.'
         : r.status === 404 ? 'Not found. The community or post may not exist.'
         : r.status === 0 ? 'No connection.' : 'Reddit answered ' + r.status + '.';
