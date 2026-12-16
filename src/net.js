@@ -90,16 +90,16 @@
     var ttl = opts.ttl === undefined ? N.TTL.feed : opts.ttl;
     if (!opts.method && ttl && mem[url] && Date.now() - mem[url].at < ttl) {
       N.stats.cached++;
-      return Promise.resolve({ json: mem[url].json, status: 200, cached: true, at: mem[url].at });
+      return Promise.resolve({ json: mem[url].json, text: mem[url].text, status: 200, cached: true, at: mem[url].at });
     }
     return new Promise(function (res, rej) {
-      queue.push({ url: url, opts: opts, prio: opts.prio || 0, seq: seq++, res: res, rej: rej, tries: 0 });
+      queue.push({ url: url, key: url, opts: opts, prio: opts.prio || 0, seq: seq++, res: res, rej: rej, tries: 0 });
       pump();
     });
   };
 
   function send(job) {
-    var o = job.opts, h = {}, t = tags[job.url];
+    var o = job.opts, h = {}, t = tags[job.key];
     if (F.AUTH && F.AUTH.token() && /^https:\/\/oauth\.reddit\.com/.test(job.url)) h.Authorization = 'bearer ' + F.AUTH.token();
     if (!o.method && t) { if (t.etag) h['If-None-Match'] = t.etag; if (t.mod) h['If-Modified-Since'] = t.mod; }
     if (o.form) h['Content-Type'] = 'application/x-www-form-urlencoded';
@@ -120,49 +120,59 @@
         job.refreshed = true;
         return F.AUTH.refresh().then(function () { queue.unshift(job); pump(); }, function () { fail(job, 401, 'Your sign-in ran out. Sign in again in Settings.'); });
       }
-      if (r.status === 304 && mem[job.url]) {
+      if (r.status === 304 && mem[job.key]) {
         N.stats.notModified++;
-        mem[job.url].at = now;
-        job.res({ json: mem[job.url].json, status: 304, cached: true, at: now });
+        mem[job.key].at = now;
+        job.res({ json: mem[job.key].json, text: mem[job.key].text, status: 304, cached: true, at: now });
         return pump();
       }
       if (r.status === 304) {
-        var sn = N.snap(job.url);
-        if (sn) { mem[job.url] = { at: now, json: sn.json }; N.stats.notModified++; job.res({ json: sn.json, status: 304, cached: true, at: now }); return pump(); }
-        delete tags[job.url]; queue.unshift(job); return pump();
+        var sn = N.snap(job.key);
+        if (sn) { mem[job.key] = { at: now, json: sn.json }; N.stats.notModified++; job.res({ json: sn.json, status: 304, cached: true, at: now }); return pump(); }
+        delete tags[job.key]; queue.unshift(job); return pump();
       }
       if (r.status >= 200 && r.status < 300) {
         var json = null;
         if (!o.raw) {
-          try { json = r.body ? JSON.parse(r.body) : {}; } catch (e) { return fail(job, 0, 'Reddit sent something Folio could not read. It may be blocking guest reading right now.'); }
+          try { json = r.body ? JSON.parse(r.body) : {}; } catch (e) { return fail(job, -1, 'Reddit sent something Folio could not read. It may be blocking guest reading right now.', (r.body || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140)); }
         }
         if (!o.method) {
           var hh = r.headers || {};
-          if (hh.etag || hh['last-modified']) tags[job.url] = { etag: hh.etag || '', mod: hh['last-modified'] || '' };
-          if (json) mem[job.url] = { at: now, json: json };
-          if (json && !o.noSnap) keepSnap(job.url, r.body);
+          if (hh.etag || hh['last-modified']) tags[job.key] = { etag: hh.etag || '', mod: hh['last-modified'] || '' };
+          if (json) mem[job.key] = { at: now, json: json };
+          else if (o.raw && r.body) mem[job.key] = { at: now, json: null, text: r.body };
+          if (json && !o.noSnap) keepSnap(job.key, r.body);
         }
         job.res({ json: json, text: r.body, status: r.status, at: now });
+        return pump();
+      }
+      // Guest refused on www: try old.reddit.com once.
+      if ((r.status === 403 || r.status === 401) && /^https:\/\/www\.reddit\.com\//.test(job.url) && !job.alt && !(F.AUTH && F.AUTH.signed())) {
+        job.alt = true;
+        job.url = job.url.replace('https://www.reddit.com/', 'https://old.reddit.com/');
+        queue.unshift(job);
         return pump();
       }
       var why = r.status === 403 ? 'That community is private or Reddit refused the request.'
         : r.status === 404 ? 'Not found. The community or post may not exist.'
         : r.status === 0 ? 'No connection.' : 'Reddit answered ' + r.status + '.';
-      fail(job, r.status, why);
+      fail(job, r.status, why, (r.body || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140));
     }, function (e) {
       inflight--;
       fail(job, 0, 'No connection.');
     });
   }
 
-  function fail(job, status, why) {
+  function fail(job, status, why, detail) {
     // Offline or refused: the last good copy, marked as such.
-    var sn = !job.opts.method && N.snap(job.url);
+    // A refusal is not "offline": the caller may try another way first (RSS), and use N.snap itself after.
+    var refusal = status === 403 || status === 401 || status === -1;
+    var sn = !job.opts.method && !refusal && N.snap(job.key);
     if (sn) {
       N.stats.offline++;
       job.res({ json: sn.json, status: 200, offline: true, at: sn.at, why: why });
     } else {
-      var e = new Error(why); e.status = status; job.rej(e);
+      var e = new Error(why); e.status = status; e.detail = detail || ''; job.rej(e);
     }
     pump();
   }

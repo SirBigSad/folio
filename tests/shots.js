@@ -148,6 +148,21 @@ let errors = [], n = 0;
   await page.evaluate(() => F.APP.back());
   await page.waitForTimeout(400);
   await check(() => window.__nat.back === false, 'back leaves the app from the feed');
+  // Reddit refuses guests' JSON (as on the owner's phone): Folio falls back to RSS
+  await page.evaluate(() => { localStorage.setItem('fakeblock', '1'); });
+  await page.reload(); await page.waitForSelector('.post');
+  await check(() => /RSS/.test(document.querySelector('#tab-feed .banner.sky').textContent) && document.querySelectorAll('#tab-feed .post').length >= 7, 'refused JSON: feed from RSS');
+  await shot('rss-feed');
+  await tap('[data-id="wood1"] h3'); await page.waitForSelector('.cm');
+  await check(() => document.querySelectorAll('.thread .cm').length > 10, 'refused JSON: comments from RSS');
+  await shot('rss-thread');
+  await page.evaluate(() => F.APP.back()); await page.waitForTimeout(400);
+  await tap('#nav [data-tab="settings"]');
+  await tap('[data-act="netcheck"]'); await page.waitForTimeout(600);
+  await page.locator('#tab-settings').evaluate(el => el.scrollTop = el.scrollHeight);
+  await check(() => /RSS feed:<\/b> works/.test(document.querySelector('#tab-settings').innerHTML), 'connection check reports');
+  await shot('netcheck');
+  await page.evaluate(() => { FAKE.block = false; localStorage.removeItem('fakeblock'); F.APP.rssUntil = 0; F.NET.forgetAll(); F.APP.tab('feed'); });
   // Reload: everything kept
   await page.reload(); await page.waitForSelector('.post');
   await check(() => F.ME.subs.length === 5 && F.ME.saved.length === 1, 'kept after reopening');

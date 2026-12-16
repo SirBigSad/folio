@@ -296,10 +296,17 @@ public class MainActivity extends Activity {
                     c.setReadTimeout(25000);
                     c.setInstanceFollowRedirects(true);
                     c.setRequestMethod(method);
-                    boolean reddit = url.contains("reddit.com/");
-                    c.setRequestProperty("User-Agent", reddit
+                    // Signed in (oauth.reddit.com and the token call): Reddit's API name for the app.
+                    // Guest reading: the phone's own browser name, as Reddit refuses app names that are not signed in.
+                    boolean api = url.startsWith("https://oauth.reddit.com/") || url.contains("/api/v1/access_token");
+                    String ua = null;
+                    try { ua = android.webkit.WebSettings.getDefaultUserAgent(MainActivity.this).replace("; wv)", ")"); } catch (Exception ignored) { }
+                    if (ua == null || ua.isEmpty()) ua = "Mozilla/5.0 (Linux; Android " + Build.VERSION.RELEASE + "; SM-S948B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
+                    c.setRequestProperty("User-Agent", api
                             ? "android:com.sirbigsad.folio:v" + VERSION + " (by /u/" + (user.isEmpty() ? "folio_personal_reader" : user) + ")"
-                            : "Mozilla/5.0 (Linux; Android " + Build.VERSION.RELEASE + ") AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36");
+                            : ua);
+                    c.setRequestProperty("Accept-Language", "en-US,en;q=0.9");
+                    if (!api) c.setRequestProperty("Accept", url.contains(".rss") ? "application/atom+xml,application/xml;q=0.9,*/*;q=0.8" : url.contains(".json") ? "application/json,text/plain;q=0.9,*/*;q=0.8" : "text/html,application/xhtml+xml,*/*;q=0.8");
                     JSONObject h = o.optJSONObject("headers");
                     if (h != null) for (Iterator<String> it = h.keys(); it.hasNext(); ) { String k = it.next(); c.setRequestProperty(k, h.getString(k)); }
                     String body = o.optString("body", "");

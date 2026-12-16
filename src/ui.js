@@ -60,7 +60,7 @@
     var ex = p.excerpt && (p.kind === 'self' || !th) ? '<p class="ex">' + e(p.excerpt) + '</p>' : '';
     var meta = 'u/' + e(p.author) + ' • ' + R.ago(p.created) + (p.kind === 'link' && p.domain ? ' • ' + e(p.domain) : '');
     var note = opts.note && opts.note.note ? '<div class="note">' + e(opts.note.note.slice(0, 240)) + '</div>' : '';
-    var chips = '<span class="pill sm mint">' + R.num(p.score) + ' upvotes</span><span class="pill sm butter">' + R.num(p.comments) + ' comments</span>';
+    var chips = p.score == null ? '' : '<span class="pill sm mint">' + R.num(p.score) + ' upvotes</span><span class="pill sm butter">' + R.num(p.comments) + ' comments</span>';
     if (saved) chips += '<span class="pill sm mint">' + I('mark', 'sm fill') + 'Saved</span>';
     if (opts.note) {
       chips += opts.note.offline ? '<span class="pill sm mint">' + I('cloud', 'sm') + 'Offline</span>' : '';
@@ -93,6 +93,7 @@
   U.feedBody = function (fd) {
     var h = '';
     if (fd.offline) h += '<div class="banner mint">' + I('cloud') + '<span>Offline copy from ' + R.ago(fd.offline / 1000) + ' ago. ' + e(fd.why || '') + '</span></div>';
+    if (fd.rss) h += '<div class="banner sky">' + I('globe') + '<span>Reddit is not letting guests use its normal pages right now, so Folio is reading its public RSS feeds. Votes and comment counts are hidden.</span></div>';
     if (fd.digest) h += '<div class="banner butter">' + I('stack') + '<span><b>Calm Digest</b> · ' + fd.posts.length + ' of ' + ME.set.digestN + ' posts</span></div>';
     if (fd.src.type === 'saved' && !fd.posts.length) return h + '<div class="empty">' + I('mark') + '<h2>Nothing saved yet</h2><p>Tap the bookmark on any post to keep it here, with comments, for offline reading.</p></div>';
     if (!fd.posts.length && fd.loading) return h + '<div class="list"><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>';
@@ -183,13 +184,14 @@
         '<button class="pill sm ghost" data-act="web" data-url="' + e(p.url) + '">' + I('globe', 'sm') + 'Open</button></div></div></div>';
     }
     var body = p.selfHtml ? '<div class="md" style="margin-top:12px">' + F.RD.md(p.selfHtml) + '</div>' : '';
+    var rssNote = th.rss ? '<div class="banner sky" style="margin:12px 16px 0">' + I('globe') + '<span>Read through Reddit\'s RSS feed: comments come as one plain list, without replies nested under each other.</span></div>' : '';
     var off = th.offline ? '<div class="banner mint" style="margin:12px 16px 0">' + I('cloud') + '<span>Offline copy from ' + R.ago(th.offline / 1000) + ' ago</span></div>' : '';
     var full = '<article class="card full" id="t-post"><div class="top"><span class="pill sm ' + R.hue(p.sub) + '" data-act="sub" data-sub="' + e(p.sub) + '">r/' + e(p.sub) + '</span>' +
       (p.flair ? '<span class="pill sm ghost">' + e(p.flair) + '</span>' : '') +
       '<span class="who" data-act="user" data-user="' + e(p.author) + '">u/' + e(p.author) + ' <span class="pill xs butter">OP</span></span></div>' +
       '<h2>' + e(p.title) + '</h2><div class="meta">' + R.ago(p.created) + ' ago' + (p.xpost ? ' · crossposted from r/' + e(p.xpost) : '') + '</div>' +
       U.media(p, true) + body + link +
-      '<div class="chips"><span class="pill sm mint">' + I('up', 'sm') + R.num(p.score) + '</span><span class="pill sm butter">' + I('chat', 'sm') + R.num(p.comments) + '</span>' +
+      '<div class="chips">' + (p.score == null ? '' : '<span class="pill sm mint">' + I('up', 'sm') + R.num(p.score) + '</span><span class="pill sm butter">' + I('chat', 'sm') + R.num(p.comments) + '</span>') +
       (saved ? '<button class="pill sm mint" data-act="note" data-id="' + p.id + '">' + I('note', 'sm') + (ME.savedOf(p.id).note ? 'Your note' : 'Add a note') + '</button>' : '') + '</div></article>';
     var note = saved && ME.savedOf(p.id).note ? '<div class="card" style="margin:12px 16px 0;background:var(--butter);color:#2b2200" data-act="note" data-id="' + p.id + '"><div class="small" style="color:inherit;opacity:.7;font-weight:700">YOUR NOTE</div><div style="white-space:pre-wrap">' + e(ME.savedOf(p.id).note) + '</div></div>' : '';
     var cms = th.comments ? U.comments(th.comments, p) : '<div class="spin"></div>';
@@ -199,7 +201,7 @@
       '<button class="cbtn" data-act="save" data-id="' + p.id + '" aria-label="Save">' + I('mark', saved ? 'fill' : '') + '</button>' +
       '<button class="cbtn" data-act="share" data-id="' + p.id + '" aria-label="Share">' + I('share') + '</button></div>' +
       '<div class="seg">' + seg + '</div>' +
-      '<div class="scroll">' + off + full + note +
+      '<div class="scroll">' + off + rssNote + full + note +
       '<div class="chead" id="t-comments"><h3>Comments (' + R.num(count) + ')</h3></div>' +
       '<div class="comments">' + cms + '</div>' + (th.comments && th.comments.length ? '<div class="end"><p>End of comments</p></div>' : '') + '</div>' +
       '<div class="jump"><button class="pill op" data-act="jumpop" aria-label="Jump between the poster\'s replies">OP</button>' +
@@ -219,7 +221,7 @@
     var n = R.countTree(c.replies);
     var head = '<b data-act="user" data-user="' + e(c.author) + '">u/' + e(c.author) + '</b>' +
       (c.op ? '<span class="pill xs butter">OP</span>' : '') + (c.mod ? '<span class="pill xs mint">MOD</span>' : '') + (c.pinned ? '<span class="pill xs sky">Pinned</span>' : '') +
-      '<span>• ' + R.ago(c.created) + '</span><span>• ' + (c.hidden ? '·' : R.num(c.score)) + ' pts</span>' +
+      '<span>• ' + R.ago(c.created) + '</span>' + (c.hidden ? '' : '<span>• ' + R.num(c.score) + ' pts</span>') +
       '<span class="fc pill xs lav">+' + n + '</span>';
     return '<div class="cm d' + Math.min(c.depth, 9) + (c.depth === 0 ? ' root' : '') + '" id="c-' + c.id + '" data-cid="' + c.id + '">' +
       '<div class="cb' + (c.op ? ' op' : '') + '" data-swipe="fold" data-hover="cm:' + c.id + '"><div class="ch" data-act="fold">' + head + '</div>' +
@@ -264,7 +266,7 @@
         return h + '<div class="list">' + S.results.map(function (c) {
           var mine = ME.hasSub(c.name);
           return '<div class="card subrow" data-act="sub" data-sub="' + e(c.name) + '"><div class="ic ' + R.hue(c.name) + '"' + (c.icon ? ' style="background-image:url(' + e(c.icon) + ')"' : '') + '>' + (c.icon ? '' : e(c.name[0].toUpperCase())) + '</div>' +
-            '<div class="t"><b>r/' + e(c.name) + '</b><span>' + R.num(c.subs) + ' members' + (c.desc ? ' · ' + e(c.desc) : '') + '</span></div>' +
+            '<div class="t"><b>r/' + e(c.name) + '</b><span>' + (c.subs == null ? '' : R.num(c.subs) + ' members · ') + e(c.desc || '') + '</span></div>' +
             '<button class="pill sm ' + (mine ? 'mint on' : 'coral') + '" data-act="join" data-sub="' + e(c.name) + '">' + (mine ? 'Added' : 'Add') + '</button></div>';
         }).join('') + '</div>';
       }
@@ -349,6 +351,8 @@
     var st = F.NET.stats;
     h += '<div class="sec"><div class="lbl">About</div><div class="card">' +
       set('Folio build ' + F.BUILD, 'A personal Reddit reader. No ads, no analytics, no accounts but yours.', '') +
+      set('Check connection', 'Asks Reddit three ways and shows what it answers', '<button class="pill sm sky" data-act="netcheck">Check</button>') +
+      (U.netcheck ? '<div style="padding:4px 14px 14px" class="small">' + U.netcheck + '</div>' : '') +
       set('This session', st.sent + ' sent · ' + st.cached + ' from memory · ' + st.notModified + ' unchanged (304) · ' + st.offline + ' offline · ' + st.backoffs + ' slow-downs', '') + '</div></div>';
     return h;
   };

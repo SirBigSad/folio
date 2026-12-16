@@ -266,6 +266,68 @@
     return { to: 'none' };
   };
 
+
+  // ---------- RSS (Atom) fallback ----------
+  // Reddit's public feeds still answer when its JSON is refused. They carry fewer details: no scores or comment counts.
+  R.rssUrl = function (path, query) {
+    var q = [], k;
+    query = query || {};
+    for (k in query) if (query[k] !== undefined && query[k] !== null && query[k] !== '' && k !== 'raw_json' && k !== 'depth') q.push(encodeURIComponent(k) + '=' + encodeURIComponent(query[k]));
+    return R.WWW + path.replace(/\.json$/, '').replace(/\/$/, '') + '/.rss' + (q.length ? '?' + q.join('&') : '');
+  };
+  function tag(x, name) { var m = new RegExp('<' + name + '(?:\\s[^>]*)?>([\\s\\S]*?)</' + name + '>').exec(x); return m ? m[1].trim() : ''; }
+  function attr(x, name, a) { var m = new RegExp('<' + name + '\\s[^>]*' + a + '="([^"]*)"').exec(x); return m ? R.unesc(m[1]) : ''; }
+  function cdata(t) { return t.replace(/^<!\[CDATA\[([\s\S]*)\]\]>$/, '$1'); }
+  function entries(xml) { return String(xml || '').split(/<entry[\s>]/).slice(1).map(function (e) { return e.split('</entry>')[0]; }); }
+  function textOf(html) { return R.unesc(html.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim(); }
+  R.isAtom = function (text) { return /^\s*(<\?xml[^>]*>\s*)?<feed[\s>]/.test(String(text || '')); };
+  R.atomPost = function (e) {
+    var id = tag(e, 'id').replace(/^t3_/, '');
+    var link = attr(e, 'link', 'href');
+    var html = R.unesc(cdata(tag(e, 'content')));
+    var sub = attr(e, 'category', 'term') || (/\/r\/([A-Za-z0-9_]+)\//.exec(link) || [])[1] || '';
+    var author = tag(tag(e, 'author'), 'name').replace(/^\/?u\//, '') || '[deleted]';
+    var thumb = (/<img[^>]+src="([^"]+)"/.exec(html) || [])[1] || attr(e, 'media:thumbnail', 'url');
+    var outer = (/<a href="([^"]+)">\[link\]<\/a>/.exec(html) || [])[1] || '';
+    outer = R.unesc(outer);
+    var md = (/<!-- SC_OFF -->([\s\S]*?)<!-- SC_ON -->/.exec(html) || [])[1] || '';
+    md = md.replace(/^\s*<div class="md">/, '').replace(/<\/div>\s*$/, '');
+    var isSelf = !outer || /reddit\.com\/r\/[^/]+\/comments\//.test(outer);
+    var url = isSelf ? link : outer;
+    var dom = R.domainOf(url);
+    var kind = isSelf ? 'self' : /\.(jpe?g|png|webp|gif)(\?|$)/i.test(url) || dom === 'i.redd.it' ? 'image' : /reddit\.com\/gallery\//.test(url) ? 'gallery' : dom === 'v.redd.it' ? 'video' : 'link';
+    var t = thumb ? { url: R.unesc(thumb), w: 0, h: 0 } : null;
+    var excerpt = textOf(md).slice(0, 280);
+    return {
+      id: id, name: 't3_' + id, sub: sub, title: R.unesc(tag(e, 'title')), author: author,
+      created: Date.parse(tag(e, 'published') || tag(e, 'updated')) / 1000 || 0, score: null, comments: null,
+      url: url, domain: isSelf ? 'self.' + sub : dom, permalink: link.replace(/^https?:\/\/[^/]+/, ''),
+      selfHtml: isSelf ? md : '', excerpt: excerpt, flair: '', nsfw: false, spoiler: false, pinned: false, locked: false,
+      isSelf: isSelf, kind: kind === 'gallery' || kind === 'video' ? 'link' : kind, thumb: t, big: t,
+      images: kind === 'image' ? [{ url: url, view: url, w: 0, h: 0 }] : [], video: null, saved: false, likes: null, xpost: '', rss: true,
+      watch: kind === 'gallery' || kind === 'video'
+    };
+  };
+  R.atom = function (xml) {
+    var posts = [];
+    entries(xml).forEach(function (e) { if (/<id>t3_/.test(e)) posts.push(R.atomPost(e)); });
+    return { posts: posts, after: null };
+  };
+  // A post's own feed: the post, then its comments as one flat list (RSS has no reply tree).
+  R.atomThread = function (xml) {
+    var es = entries(xml), post = null, comments = [];
+    es.forEach(function (e) {
+      var id = tag(e, 'id');
+      if (/^t3_/.test(id)) { post = R.atomPost(e); return; }
+      if (!/^t1_/.test(id)) return;
+      var html = R.unesc(cdata(tag(e, 'content')));
+      var author = tag(tag(e, 'author'), 'name').replace(/^\/?u\//, '') || '[deleted]';
+      comments.push({ id: id.slice(3), name: id, author: author, score: 0, created: Date.parse(tag(e, 'updated')) / 1000 || 0,
+        html: html, body: textOf(html), depth: 0, op: !!post && author === post.author, parent: '', flair: '', pinned: false, mod: false, hidden: true, edited: false, replies: [] });
+    });
+    return { post: post, comments: comments };
+  };
+
   // ---------- the backup file ----------
   R.BACKUP = 'folio_backup_v1';
   R.checkBackup = function (o) {

@@ -161,6 +161,28 @@ F.NAT.fetch = (url, o) => { calls.push({ url, o }); if (offline) return Promise.
     assert.ok(F.ME.restore({ hello: 1 }).error);
     assert.ok(F.ME.muted({ title: 'Spoilers ahead', excerpt: '' }));
   });
+  await t('RSS fallback: feeds and threads', () => {
+    const L = R.atom(FAKE.answer('https://www.reddit.com/r/books/hot/.rss').body);
+    assert.strictEqual(L.posts.length, FAKE.posts.length);
+    const k = {}; L.posts.forEach(p => k[p.id] = p);
+    assert.strictEqual(k.book1.kind, 'self'); assert.ok(k.book1.selfHtml.indexOf('rhythm') >= 0); assert.ok(k.book1.excerpt.indexOf('There is a rhythm') === 0);
+    assert.strictEqual(k.book1.author, 'it_was_invisible'); assert.strictEqual(k.book1.sub, 'books'); assert.strictEqual(k.book1.score, null);
+    assert.strictEqual(k.arch1.kind, 'image'); assert.ok(k.arch1.thumb.url);
+    assert.strictEqual(k.phil1.kind, 'link'); assert.strictEqual(k.phil1.domain, 'essays.example.org'); assert.ok(R.isArticle(k.phil1));
+    assert.ok(Math.abs(k.book1.created - (FAKE.now - 5 * 3600)) < 2);
+    assert.strictEqual(k.book1.title, 'Revisiting Calvino\u2019s Invisible Cities after twenty years');
+    const T = R.atomThread(FAKE.answer('https://www.reddit.com/r/woodworking/comments/wood1/.rss').body);
+    assert.strictEqual(T.post.id, 'wood1'); assert.ok(T.comments.length > 10);
+    assert.ok(T.comments.some(c => c.op), 'the poster\'s replies are marked');
+    assert.strictEqual(R.rssUrl('/r/a+b/top', { t: 'week', raw_json: 1 }), 'https://www.reddit.com/r/a+b/top/.rss?t=week');
+  });
+  await t('a refused guest tries old.reddit.com once', async () => {
+    N._reset(); calls = []; F.AUTH.load();
+    FAKE.block = true;
+    await assert.rejects(N.get(R.url('/r/books/hot', {}), { ttl: 0 }), e => e.status === 403 && /pardner/.test(e.detail));
+    assert.deepStrictEqual(calls.map(c => c.url.slice(0, 22)), ['https://www.reddit.com', 'https://old.reddit.com']);
+    FAKE.block = false;
+  });
   await t('auto theme follows the clock', () => {
     F.ME.set.theme = 'auto';
     const at = h => { const d = new Date(2026, 0, 1, h); return F.ME.themeNow(d); };

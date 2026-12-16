@@ -75,9 +75,35 @@
     { kind: 't5', data: { display_name: 'BeginnerWoodWorking', subscribers: 650000, public_description: 'A place for beginners.' } }
   ] } };
 
-  // Pick an answer for an address.
+  // Reddit's Atom feeds, written the way Reddit writes them (HTML escaped inside <content>).
+  function x(t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  function atomEntry(d) {
+    var link = 'https://www.reddit.com' + d.permalink;
+    var thumb = d.preview ? '<a href="' + link + '"> <img src="' + d.preview.images[0].resolutions[0].url + '" alt="' + x(d.title) + '" /> </a>' : '';
+    var body = d.selftext_html ? '<!-- SC_OFF -->' + d.selftext_html + '<!-- SC_ON -->' : '';
+    var content = '<table> <tr><td> ' + thumb + ' </td><td> ' + body + ' &#32; submitted by &#32; <a href="https://www.reddit.com/user/' + d.author + '"> /u/' + d.author + ' </a> &#32; to &#32; <a href="https://www.reddit.com/r/' + d.subreddit + '/"> r/' + d.subreddit + ' </a> <br/> <span><a href="' + (d.is_self ? link : d.url) + '">[link]</a></span> &#32; <span><a href="' + link + '">[comments]</a></span> </td></tr></table>';
+    return '<entry><author><name>/u/' + d.author + '</name><uri>https://www.reddit.com/user/' + d.author + '</uri></author><category term="' + d.subreddit + '" label="r/' + d.subreddit + '"/><content type="html">' + x(content) + '</content><id>t3_' + d.id + '</id>' +
+      (d.preview ? '<media:thumbnail url="' + x(d.preview.images[0].resolutions[0].url) + '" />' : '') + '<link href="' + link + '" /><updated>' + new Date(d.created_utc * 1000).toISOString() + '</updated><published>' + new Date(d.created_utc * 1000).toISOString() + '</published><title>' + x(d.title) + '</title></entry>';
+  }
+  function atomFeed(entries) { return '<?xml version="1.0" encoding="UTF-8"?><feed xmlns="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/"><category term="woodworking" label="r/woodworking"/><updated>2026-12-16T00:00:00+00:00</updated><title>feed</title>' + entries.join('') + '</feed>'; }
+  function atomComments(p) {
+    var out = [atomEntry(p.data)];
+    (function walk(list) { list.forEach(function (c) { if (c.kind !== 't1') return; var d = c.data;
+      out.push('<entry><author><name>/u/' + d.author + '</name></author><content type="html">' + x('<!-- SC_OFF -->' + d.body_html + '<!-- SC_ON -->') + '</content><id>t1_' + d.id + '</id><link href="https://www.reddit.com' + p.data.permalink + d.id + '/"/><updated>' + new Date(d.created_utc * 1000).toISOString() + '</updated><title>/u/' + d.author + ' on ' + x(p.data.title) + '</title></entry>');
+      if (d.replies && d.replies.data) walk(d.replies.data.children); }); })(comments);
+    return atomFeed(out);
+  }
+
+  // Pick an answer for an address. With FAKE.block on, JSON is refused the way Reddit refused it on the owner's phone.
   function answer(url) {
-    var u = url.replace(/^https:\/\/(www|oauth)\.reddit\.com/, '');
+    if (G.FAKE && G.FAKE.block && /\.json(\?|$)/.test(url)) return { status: 403, body: '<html><body><h1>whoa there, pardner!</h1><p>Your request has been blocked due to a network policy.</p></body></html>' };
+    if (/\/\.rss(\?|$)/.test(url)) {
+      var mm = /\/comments\/([a-z0-9]+)/.exec(url);
+      if (mm) return { status: 200, body: atomComments(P.filter(function (q) { return q.data.id === mm[1]; })[0] || P[3]) };
+      if (/\/subreddits\//.test(url)) return { status: 404, body: '' };
+      return { status: 200, body: atomFeed(P.map(function (q) { return atomEntry(q.data); })) };
+    }
+    var u = url.replace(/^https:\/\/(www|oauth|old)\.reddit\.com/, '');
     if (/^https:\/\/essays\.example\.org/.test(url)) return { status: 200, body: article, headers: { 'content-type': 'text/html' } };
     if (/^\/api\/morechildren/.test(u)) return { status: 200, body: JSON.stringify(more) };
     if (/^\/subreddits\/search/.test(u)) return { status: 200, body: JSON.stringify(subs) };
@@ -96,5 +122,5 @@
     }
     return { status: 404, body: '{}' };
   }
-  G.FAKE = { answer: answer, posts: P, comments: comments, now: now, article: article };
+  G.FAKE = { block: typeof localStorage !== 'undefined' && localStorage.getItem('fakeblock') === '1', answer: answer, posts: P, comments: comments, now: now, article: article };
 })(typeof window !== 'undefined' ? window : global);

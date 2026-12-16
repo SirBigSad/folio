@@ -72,10 +72,11 @@
     query.limit = fd.digest ? Math.min(100, ME.set.digestN + 10) : 25;
     if (fd.after) query.after = fd.after;
     F.AUTH.ensure().then(function () {
-      return NET.get(R.url(path, query, signed), { ttl: NET.TTL.feed });
-    }).then(function (r) {
+      return A.getList(path, query, { ttl: NET.TTL.feed });
+    }).then(function (got) {
       if (gen !== fd.gen) return;
-      var L = R.listing(r.json);
+      var r = got.r, L = got.rss ? R.atom(got.text) : R.listing(got.json);
+      fd.rss = !!got.rss;
       L.posts.forEach(function (p) {
         if (fd.seen[p.id]) return;
         fd.seen[p.id] = 1;
@@ -94,10 +95,40 @@
       onDone && onDone();
     }).catch(function (err) {
       if (gen !== fd.gen) return;
-      fd.loading = false; fd.err = err.message || 'Could not load.';
+      fd.loading = false; fd.err = (err.message || 'Could not load.') + (err.detail ? ' Reddit said: "' + err.detail + '"' : '');
       onDone && onDone();
     });
     onDone && onDone();
+  };
+
+
+  // ---------- one list from Reddit: JSON first, its public RSS feed when JSON is refused ----------
+  // Once refused, Folio stays on RSS for 30 minutes so it does not ask twice for every list.
+  A.rssUntil = 0;
+  function refused(err) { return err && (err.status === 403 || err.status === 401 || err.status === -1); }
+  A.useRss = function () { return !F.AUTH.signed() && Date.now() < A.rssUntil; };
+  A.getList = function (path, query, opts) {
+    opts = opts || {};
+    var signed = F.AUTH.signed();
+    var rss = function () {
+      return NET.get(R.rssUrl(path, query), { ttl: opts.ttl, raw: true, prio: opts.prio }).then(function (r) {
+        if (!R.isAtom(r.text)) { var e = new Error('Reddit refused both its normal pages and its RSS feeds. Open Settings, Check connection.'); e.status = 403; throw e; }
+        return { r: r, rss: true, text: r.text };
+      });
+    };
+    var url = R.url(path, query, signed);
+    // Both ways refused: the last copy kept on the phone, if any.
+    var lastCopy = function (err) {
+      var sn = NET.snap(url);
+      if (!sn) throw err;
+      return { r: { json: sn.json, offline: true, at: sn.at, why: err.message }, json: sn.json };
+    };
+    if (A.useRss()) return rss().catch(lastCopy);
+    return NET.get(url, { ttl: opts.ttl, prio: opts.prio }).then(function (r) { return { r: r, json: r.json }; }, function (err) {
+      if (signed || !refused(err)) throw err;
+      A.rssUntil = Date.now() + 30 * 60000;
+      return rss().catch(function (e2) { return lastCopy(err.detail ? err : e2); });
+    });
   };
 
   // ---------- tabs ----------
@@ -180,7 +211,7 @@
       watchMore(sc, fd, it.redraw);
     };
     A.load(fd, false, it.redraw);
-    if (src.type === 'sub') {
+    if (src.type === 'sub' && !A.useRss()) {
       NET.get(R.url('/r/' + src.name + '/about', {}, F.AUTH.signed()), { ttl: NET.TTL.about, prio: 1 }).then(function (r) {
         var d = r.json && r.json.data;
         if (!d) return;
@@ -212,27 +243,30 @@
     var sub = th.post ? th.post.sub : '';
     var path = (sub ? '/r/' + sub : '') + '/comments/' + th.id + (th.focus ? '/_/' + th.focus : '');
     var signed = F.AUTH.signed();
-    var url = R.url(path, { sort: th.sort, limit: 200, depth: ME.set.depth, context: th.focus ? 3 : undefined }, signed);
     var stored = ST_thread(th.id);
-    NET.get(url, { ttl: NET.TTL.thread }).then(function (r) {
-      var T = R.thread(r.json);
-      if (T.post) { th.post = T.post; U.keep(T.post); ME.markRead(T.post.id); }
+    var use = function (T, at, offline) {
+      // An RSS copy has fewer details: keep the fuller post from the feed if there is one.
+      if (T.post && !(T.post.rss && th.post && !th.post.rss)) { th.post = T.post; U.keep(T.post); }
+      if (th.post) ME.markRead(th.post.id);
       th.comments = T.comments;
-      th.offline = r.offline ? r.at : 0;
+      th.offline = offline ? at : 0;
+    };
+    A.getList(path, { sort: th.sort, limit: 200, depth: ME.set.depth, context: th.focus ? 3 : undefined }, { ttl: NET.TTL.thread }).then(function (got) {
+      var T = got.rss ? R.atomThread(got.text) : R.thread(got.json);
+      th.rss = !!got.rss;
+      use(T, got.r.at, got.r.offline);
       it.redraw();
-      if (ME.isSaved(th.id)) keepOffline(th.id, r.json);
+      if (ME.isSaved(th.id)) keepOffline(th.id, got.rss ? null : got.json, got.rss ? got.text : null);
       autoplay(it);
     }).catch(function (err) {
-      if (stored) {
-        var T = R.thread(stored.json);
-        th.post = T.post || th.post; th.comments = T.comments; th.offline = stored.at;
-      } else th.cerr = err.message;
+      if (stored) { use(stored.json ? R.thread(stored.json) : R.atomThread(stored.rss), stored.at, true); th.rss = !stored.json; }
+      else th.cerr = err.message + (err.detail ? ' (' + err.detail + ')' : '');
       it.redraw();
     });
   }
-  function ST_thread(id) { var j = F.ST.getJ('thread-' + id, null); return j && j.json ? j : null; }
-  function keepOffline(id, json) {
-    F.ST.putJ('thread-' + id, { at: Date.now(), json: json });
+  function ST_thread(id) { var j = F.ST.getJ('thread-' + id, null); return j && (j.json || j.rss) ? j : null; }
+  function keepOffline(id, json, rss) {
+    F.ST.putJ('thread-' + id, json ? { at: Date.now(), json: json } : { at: Date.now(), rss: rss });
     var s = ME.savedOf(id);
     if (s && !s.offline) { s.offline = true; ME.saveSaved(); }
   }
@@ -480,8 +514,9 @@
   // Keep a saved post's comments (and its article) on the phone.
   function offlineOne(s, prio) {
     var p = s.post;
-    var url = R.url('/r/' + p.sub + '/comments/' + p.id, { limit: 200, depth: ME.set.offlineDepth, sort: ME.set.csort }, F.AUTH.signed());
-    var jobs = [NET.get(url, { ttl: NET.TTL.thread, prio: prio, noSnap: true }).then(function (r) { if (!r.offline) keepOffline(p.id, r.json); })];
+    var jobs = [A.getList('/r/' + p.sub + '/comments/' + p.id, { limit: 200, depth: ME.set.offlineDepth, sort: ME.set.csort }, { ttl: NET.TTL.thread, prio: prio }).then(function (got) {
+      if (!got.r.offline) keepOffline(p.id, got.rss ? null : got.json, got.rss ? got.text : null);
+    })];
     if (R.isArticle(p) && !F.ST.get('article-' + p.id)) jobs.push(fetchArticle(p.url).then(function (a) { if (a.ok) F.ST.putJ('article-' + p.id, a); }, function () { }));
     return Promise.all(jobs).then(function () { if (tab === 'saved' && !stack.length) A.drawTab('saved'); }, function () { });
   }
@@ -518,21 +553,29 @@
     if (!q) { search.results = null; A.drawTab('search'); return; }
     if (search.scope === 'saved') { search.results = ME.searchSaved(q); A.drawTab('search'); return; }
     search.loading = true; search.err = ''; A.drawTab('search');
-    var signed = F.AUTH.signed();
-    var url = search.scope === 'subs' ? R.url('/subreddits/search', { q: q, limit: 25, include_over_18: ME.set.nsfw ? 'on' : '' }, signed)
-      : R.url('/search', { q: q, limit: 25, sort: 'relevance', include_over_18: ME.set.nsfw ? 'on' : '' }, signed);
-    NET.get(url, { ttl: NET.TTL.feed, noSnap: true }).then(function (r) {
+    var nsfw = ME.set.nsfw ? 'on' : '';
+    var ask = search.scope === 'subs' ? A.getList('/subreddits/search', { q: q, limit: 25, include_over_18: nsfw }, { ttl: NET.TTL.feed })
+      : A.getList('/search', { q: q, limit: 25, sort: 'relevance', include_over_18: nsfw }, { ttl: NET.TTL.feed });
+    ask.then(function (got) {
       search.loading = false;
       if (search.scope === 'subs') {
-        search.results = ((r.json && r.json.data && r.json.data.children) || []).map(function (k) {
+        var json = got.rss ? null : got.json;
+        search.results = ((json && json.data && json.data.children) || []).map(function (k) {
           var d = k.data || {};
           return { name: d.display_name, subs: d.subscribers || 0, desc: R.unesc(d.public_description || '').slice(0, 120), icon: R.unesc(d.community_icon || d.icon_img || '') };
         }).filter(function (c) { return c.name && !/^u_/.test(c.name); });
+        // Reddit refused community search: offer the name as typed.
+        if (!search.results.length && R.cleanSub(q)) search.results = [{ name: R.cleanSub(q), subs: null, desc: 'Add it by name (Reddit\'s community search is not answering guests right now)' }];
       } else {
-        search.results = R.listing(r.json).posts.filter(function (p) { return !ME.muted(p); });
+        search.results = (got.rss ? R.atom(got.text) : R.listing(got.json)).posts.filter(function (p) { return !ME.muted(p); });
       }
       A.drawTab('search');
-    }).catch(function (err) { search.loading = false; search.err = err.message; A.drawTab('search'); });
+    }).catch(function (err) {
+      search.loading = false;
+      if (search.scope === 'subs' && R.cleanSub(q)) { search.results = [{ name: R.cleanSub(q), subs: null, desc: 'Add it by name' }]; }
+      else search.err = err.message + (err.detail ? ' (' + err.detail + ')' : '');
+      A.drawTab('search');
+    });
   };
 
   // ---------- backup ----------
@@ -773,6 +816,22 @@
       F.AUTH.importMine().then(function (n) { A.toast('Brought in ' + n.subs + ' communities and ' + n.multis + ' multis'); home = new Feed({ type: 'curated' }, 'hot'); A.load(home, false, function () { A.drawHome(true); }); refresh(); }, function (e) { A.toast(e.message); });
     },
     offlineall: function () { offlineAll(); },
+    // Three plain requests straight to Reddit (not through the queue), to see what it answers this phone.
+    netcheck: function () {
+      var subs = ME.subs.length ? ME.subs[0] : 'books';
+      var tries = [['Normal pages', 'https://www.reddit.com/r/' + subs + '/hot.json?limit=1&raw_json=1'], ['Old Reddit', 'https://old.reddit.com/r/' + subs + '/hot.json?limit=1&raw_json=1'], ['RSS feed', 'https://www.reddit.com/r/' + subs + '/hot/.rss?limit=1']];
+      U.netcheck = 'Checking…'; refresh();
+      Promise.all(tries.map(function (t) {
+        return NAT.fetch(t[1], {}).then(function (r) {
+          var b = (r.body || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+          var ok = r.status === 200 && (/^\s*[{\[]/.test(r.body) || R.isAtom(r.body));
+          return '<b>' + t[0] + ':</b> ' + (ok ? 'works' : (r.status ? 'answered ' + r.status : 'no connection') + (b ? ', "' + R.esc(b.slice(0, 90)) + '"' : '')) + '<br>';
+        });
+      })).then(function (lines) {
+        U.netcheck = lines.join('') + (A.useRss() ? 'Folio is using the RSS feed for now.' : '');
+        if (tab === 'settings') A.drawTab('settings');
+      });
+    },
     clearsnaps: function () { NET.clearSnaps(); NET.forgetAll(); A.toast('Offline copies cleared'); refresh(); },
     clearread: function () { ME.read = []; ME.readSet = {}; F.ST.putJ('read', []); A.toast('Read marks cleared'); refresh(); },
     export: function () { exportBackup(); },
