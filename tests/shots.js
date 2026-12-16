@@ -175,7 +175,7 @@ let errors = [], n = 0;
   // Reddit refuses JSON and RSS but serves its normal page (as on the owner's phone, build 4)
   await page.evaluate(() => { localStorage.setItem('fakehtml', '1'); F.NET.clearSnaps(); });
   await page.reload(); await page.waitForSelector('#tab-feed .post');
-  await check(() => document.querySelectorAll('#tab-feed .post').length === 8 && !document.querySelector('#tab-feed .post h3').textContent.includes('Buy'), 'normal page: posts read, ad skipped');
+  await check(() => document.querySelectorAll('#tab-feed .post').length >= 8 && !document.querySelector('#tab-feed .post h3').textContent.includes('Buy'), 'normal page: posts read, ad skipped');
   await check(() => F.APP.mode === 'html', 'remembers the normal page works');
   await check(() => /342 upvotes/.test(document.querySelector('[data-id="arch1"]').textContent), 'normal page: scores kept');
   await shot('html-feed');

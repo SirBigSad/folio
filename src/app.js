@@ -135,7 +135,8 @@
         });
       }
     };
-    var order = ['json', 'rss', 'html'];
+    // RSS last: from December 2026 Reddit answers its RSS addresses with "Not Found".
+    var order = ['json', 'html', 'rss'];
     if (signed) order = ['json'];
     else if (opts.next) order = ['html'];
     else if (Date.now() < A.rssUntil && A.mode !== 'json') order = [A.mode].concat(order.filter(function (m) { return m !== A.mode; }));
@@ -149,7 +150,8 @@
       }, function (err) {
         if (!first || first.detail === 'needs-you') first = first && first.detail === 'needs-you' ? first : err;
         if (err.detail === 'needs-you') { A.needsYou = true; throw err; }
-        if (i + 1 < order.length && refused(err)) return step(i + 1);
+        // Past the first route, any failure moves on: each route fails its own way (403, 404, a check page).
+        if (i + 1 < order.length && (refused(err) || order[i] !== 'json' || err.status === 404 || err.status === 0)) return step(i + 1);
         throw err;
       });
     };

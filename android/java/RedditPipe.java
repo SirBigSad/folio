@@ -17,10 +17,10 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 
 /**
  * Reddit checks guests with a small page that only a real browser can pass. This is that browser: a hidden WebView
@@ -41,14 +41,17 @@ class RedditPipe {
     int state = 0;
     private int step = 0;
     private final ArrayList<String[]> waiting = new ArrayList<>();
-    private final HashMap<String, Runnable> timers = new HashMap<>();
+    /** Jobs run one at a time: opening a page would cut off a request running in the old one. */
+    private final ArrayList<String[]> queue = new ArrayList<>();
+    private String[] cur = null;
+    private Runnable curTimer = null;
 
     RedditPipe(MainActivity a, FrameLayout box, Sink sink) { this.act = a; this.box = box; this.sink = sink; }
 
     /** A request for www.reddit.com. Runs now if the pipe is ready, or after it is. */
     void fetch(String id, String url, String opts) {
         main.post(() -> {
-            if (state == 2) { run(id, url, opts); return; }
+            if (state == 2) { queue.add(new String[]{id, url, opts}); pump(); return; }
             waiting.add(new String[]{id, url, opts});
             if (state == 0) open();
             else if (state == 3) flushFailed();
@@ -74,7 +77,10 @@ class RedditPipe {
                     String u = r.getUrl().toString();
                     return !(u.startsWith("https://www.reddit.com/") || u.startsWith("https://reddit.com/"));
                 }
-                @Override public void onPageFinished(WebView v, String url) { if (state != 2) probeSoon(900); }
+                @Override public void onPageFinished(WebView v, String url) {
+                    if (cur != null && isPage(cur)) watchPage(cur[0], cur[1].contains("/comments/"));
+                    else if (state != 2) probeSoon(900);
+                }
             });
             // Behind the reader, one pixel, out of sight: it only has to run, not be seen.
             FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(1, 1);
@@ -111,7 +117,7 @@ class RedditPipe {
                     + "Promise.all([get('/r/books/hot.json?limit=1&raw_json=1'),get('/r/books/hot/.rss?limit=1'),get('/r/books/hot/')]).then(function(a){"
                     + "var j=false;try{JSON.parse(a[0].t);j=a[0].s===200}catch(e){}"
                     + "var r=a[1].s===200&&/<feed[\\s>]/.test(a[1].t.slice(0,600));"
-                    + "var h=a[2].s===200&&a[2].t.indexOf('<shreddit-post')>=0;"
+                    + "var h=(a[2].s===200&&a[2].t.indexOf('<shreddit-post')>=0)||!!document.querySelector('shreddit-app');"
                     + "function cut(x){return x.t.replace(/<[^>]*>/g,' ').replace(/\\s+/g,' ').trim().slice(0,100)}"
                     + "FolioPipe.probe(j||r||h,JSON.stringify({page:location.href,json:[a[0].s,j,j?'':cut(a[0])],rss:[a[1].s,r,r?'':cut(a[1])],html:[a[2].s,h,h?'':cut(a[2])]}))})})()", null);
         }, ms);
@@ -121,9 +127,9 @@ class RedditPipe {
         if (state == 2) return;
         state = 2;
         hideOverlay();
-        ArrayList<String[]> w = new ArrayList<>(waiting);
+        queue.addAll(waiting);
         waiting.clear();
-        for (String[] r : w) run(r[0], r[1], r[2]);
+        pump();
         sink.tell("F.APP.pipeReady && F.APP.pipeReady()");
     }
     private void notYet() {
@@ -135,9 +141,63 @@ class RedditPipe {
     /** Every request still waiting is answered "no", so the page can try its RSS route or say what happened. */
     private void flushFailed() {
         ArrayList<String[]> w = new ArrayList<>(waiting);
+        w.addAll(queue);
         waiting.clear();
+        queue.clear();
         String msg = "{\"status\":403,\"headers\":{},\"body\":\"Folio's browser could not read Reddit yet.\",\"pipe\":\"needs-you\"}";
         for (String[] r : w) sink.deliver(r[0], msg);
+    }
+
+    private static boolean isPage(String[] j) {
+        String u = j[1], o = j[2] == null ? "" : j[2];
+        return !o.contains("\"POST\"") && !u.contains(".json") && !u.contains(".rss") && !u.contains("/api/");
+    }
+    private void pump() {
+        if (cur != null || queue.isEmpty() || state != 2 || overlay != null) return;
+        cur = queue.remove(0);
+        final String id = cur[0];
+        if (isPage(cur)) {
+            // A normal page is opened as you would open it, so Reddit's own check can run; then its posts are read.
+            curTimer = () -> grab(id, false);
+            main.postDelayed(curTimer, 25000);
+            view.loadUrl(cur[1]);
+        } else {
+            curTimer = () -> finish(id, "{\"status\":0,\"headers\":{},\"body\":\"\"}");
+            main.postDelayed(curTimer, 30000);
+            run(cur[0], cur[1], cur[2]);
+        }
+    }
+    private void finish(String id, String result) {
+        if (cur == null || !cur[0].equals(id)) return;
+        if (curTimer != null) main.removeCallbacks(curTimer);
+        cur = null;
+        curTimer = null;
+        sink.deliver(id, result);
+        pump();
+    }
+    /** The page as it stands, without its scripts and styles. */
+    private static final String SNAP = "(function(){var d=document.documentElement.cloneNode(true);"
+            + "d.querySelectorAll('script,style,svg,link,noscript').forEach(function(e){e.remove()});return d.outerHTML})()";
+    private void grab(String id, boolean ok) {
+        if (cur == null || !cur[0].equals(id)) return;
+        // Answer within 5 more seconds even if the page cannot be read.
+        main.postDelayed(() -> finish(id, "{\"status\":0,\"headers\":{},\"body\":\"\"}"), 5000);
+        view.evaluateJavascript(SNAP, v -> {
+            String html = "";
+            try { html = new JSONArray("[" + v + "]").getString(0); } catch (Exception ignored) { }
+            finish(id, pageResult(html));
+        });
+    }
+    private static String pageResult(String html) {
+        try { return new JSONObject().put("status", 200).put("headers", new JSONObject()).put("body", html == null ? "" : html).toString(); }
+        catch (Exception e) { return "{\"status\":0,\"headers\":{},\"body\":\"\"}"; }
+    }
+    /** After each load (Reddit's check may reload the page), wait for posts or comments to be on it. */
+    private void watchPage(String id, boolean thread) {
+        view.evaluateJavascript("(function(){var n=0;function tick(){"
+                + "var p=document.querySelector('shreddit-post'),c=document.querySelector('shreddit-comment');"
+                + "if(" + (thread ? "c||(p&&n>=10)" : "p") + "){setTimeout(function(){FolioPipe.page(" + JSONObject.quote(id) + "," + SNAP + ")},400);return}"
+                + "if(n++<40)setTimeout(tick,500)}tick()})()", null);
     }
 
     private void run(String id, String url, String opts) {
@@ -155,21 +215,14 @@ class RedditPipe {
                 + (method.equals("POST") ? ",body:" + JSONObject.quote(body) : "") + "})"
                 + ".then(function(r){var h={};r.headers.forEach(function(v,k){h[k]=v});return r.text().then(function(t){FolioPipe.done(id,JSON.stringify({status:r.status,headers:h,body:t}))})})"
                 + ".catch(function(e){FolioPipe.done(id,JSON.stringify({status:0,headers:{},body:''}))})})()";
-        Runnable late = () -> { if (timers.remove(id) != null) sink.deliver(id, "{\"status\":0,\"headers\":{},\"body\":\"\"}"); };
-        timers.put(id, late);
-        main.postDelayed(late, 30000);
         view.evaluateJavascript(js, null);
     }
 
     class Pipe {
         @JavascriptInterface public void done(String id, String result) {
-            main.post(() -> {
-                Runnable t = timers.remove(id);
-                if (t == null) return;
-                main.removeCallbacks(t);
-                sink.deliver(id, result);
-            });
+            main.post(() -> finish(id, result));
         }
+        @JavascriptInterface public void page(String id, String html) { final String r = pageResult(html); main.post(() -> finish(id, r)); }
         @JavascriptInterface public void probe(boolean ok, String what) { report = what == null ? "" : what; main.post(() -> { if (ok) ready(); else notYet(); }); }
     }
 
@@ -177,6 +230,7 @@ class RedditPipe {
     void show() {
         main.post(() -> {
             if (view == null) open();
+            if (cur != null) { String[] c = cur; queue.add(0, c); if (curTimer != null) main.removeCallbacks(curTimer); cur = null; curTimer = null; }
             state = 1;
             step = 1;
             view.getSettings().setBlockNetworkImage(false);

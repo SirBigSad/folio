@@ -120,7 +120,8 @@
       if (/more-posts/.test(url)) return { status: 200, body: P.slice(4).map(function (q) { var y = JSON.parse(JSON.stringify(q.data)); y.id += 'h'; return shPost(y); }).join('') };
       return { status: 200, body: shPage('<shreddit-ad-post post-title="Buy things"></shreddit-ad-post>' + P.map(function (q) { return shPost(q.data); }).join('') + '<faceplate-partial loading="lazy" src="/svc/shreddit/community-more-posts/hot/?after=dDNf&amp;name=books"></faceplate-partial>') };
     }
-    if (G.FAKE && G.FAKE.htmlOnly && /\.json|\.rss/.test(url)) return { status: 403, body: '<html><body>Blocked</body></html>' };
+    if (G.FAKE && G.FAKE.htmlOnly && /\.rss/.test(url)) return { status: 404, body: '2026-12-16T02:47:37Z https://rss.reddit.com/ Not Found' };
+    if (G.FAKE && G.FAKE.htmlOnly && /\.json/.test(url)) return { status: 403, body: '<html><style>.theme-light{}</style><body>Blocked</body></html>' };
     if (G.FAKE && G.FAKE.block && /\.json(\?|$)/.test(url)) return { status: 403, body: '<html><body><h1>whoa there, pardner!</h1><p>Your request has been blocked due to a network policy.</p></body></html>' };
     if (/\/\.rss(\?|$)/.test(url)) {
       var mm = /\/comments\/([a-z0-9]+)/.exec(url);
