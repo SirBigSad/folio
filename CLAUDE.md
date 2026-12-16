@@ -1,6 +1,6 @@
 # Folio
 
-A personal Reddit reader for Android, tuned for the Galaxy S26 Ultra. No ads, no tracking, no Popular, no suggestions. Owner: SirBigSad. Built from the design spec "Folio — Personal Reddit Reader (Galaxy S26 Ultra)" and its three-phone mockup.
+A personal Reddit reader for Android, tuned for the Galaxy S26 Ultra. Since build 8 it wears the owner's "bento" look (cream, outlined pastel cards, mascot cup, bottom bar Feeds / Discover / Bookmarks / Nook). No ads, no tracking, no Popular, no suggestions. Owner: SirBigSad. Built from the design spec "Folio — Personal Reddit Reader (Galaxy S26 Ultra)" and its three-phone mockup.
 
 ## How the owner works
 
@@ -23,9 +23,9 @@ No npm and no build step for the web part. Every file attaches to the global `F`
 | `src/net.js` | `F.NET`: token bucket (guest 12/min, signed-in 90/min), foreground before background, Reddit's rate headers, 429 backoff, ETag/304, in-memory TTL (feed 5 min, about 15 min), offline copy of the last 60 answers |
 | `src/store.js` | `F.NAT` (bridge to Java, with browser fallbacks), `F.ST` (storage), `F.ME` (communities, multis, filters, saved and notes, read marks, settings, the `folio_backup_v1` file), `F.AUTH` (optional sign-in with the owner's own Reddit app id) |
 | `src/reader.js` | `F.RD`: whitelist HTML cleaner for Reddit text, and Reader mode's article extraction |
-| `src/ui.js` | `F.UI`: every screen as HTML strings |
+| `src/ui.js` | `F.UI`: every screen as HTML strings. Lists of posts go through `U.bento` (cards `b-wide` with a picture, `b-half` in pairs, `b-ill` with a drawing from `U.art`; tones `t-peach/mint/sky/butter/coral/lav`) |
 | `src/app.js` | `F.APP`: tabs, pushed pages, sheets, viewer, the `ACT` map of every tap, gestures (fold swipe, long press, S Pen hover, pinch), back and predictive back |
-| `src/style.css` | The three themes (`html.linen/sepia/ink`; `--bg` page, `--card` lighter cards, as in the mockup) and the pastel pills (coral, mint, sky, butter, lav: light `--x`, row `--x-mid`, chosen `--x-pop`); Reader cards, underlines `.hl`, margin notes `.margin` in Caveat (`src/fonts/caveat-latin.woff2`, OFL, copied to assets by build.yml) |
+| `src/style.css` (the Bento look of build 8 is the last section and overrides the earlier rules; outlines `--edge`, drop edge `--lift`) | The three themes (`html.linen/sepia/ink`; `--bg` page, `--card` lighter cards, as in the mockup) and the pastel pills (coral, mint, sky, butter, lav: light `--x`, row `--x-mid`, chosen `--x-pop`); Reader cards, underlines `.hl`, margin notes `.margin` in Caveat (`src/fonts/caveat-latin.woff2`, OFL, copied to assets by build.yml) |
 | `android/java/MainActivity.java` | WebView at `https://folio.app`, the `Native` bridge: `fetch`, `get/put/del`, `haptic`, `openUrl` (Custom Tabs), `share`, `wifi`, `online`, `bars`, `canBack`, `secretGet/secretPut` (AES-GCM, Keystore), `saveFile/openFile`, `takeOAuth`, `setUser`; edge to edge insets; `folio://oauth-callback` |
 | `tests/unit.js` | Logic tests in node (CI runs it) |
 | `tests/shots.js` | Playwright at 412x891 with `tests/fake.js` (a pretend Reddit): every screen into `tests/shots/`, fails on page errors |

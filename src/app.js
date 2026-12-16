@@ -790,8 +790,10 @@
       A.drawHome(true);
       $('#tab-feed').scrollTop = 0;
     },
+    sortsheet: function () { A.openSheet(U.sortSheet(home.sort)); },
     sort: function (el) {
       var s = el.getAttribute('data-sort');
+      if (sheetOn) A.closeSheet();
       if (home.src.type === 'saved') home.src = { type: 'curated' };
       if (s === 'top') return A.openSheet(U.listSheet('Top posts from', 'topt', R.TOPS, home.sort === 'top' ? home.t : ''));
       home = new Feed(home.src, s, home.t);
@@ -1174,14 +1176,14 @@
     A.look();
     document.body.innerHTML = '<div id="base"><section id="tab-feed" class="tab"></section><section id="tab-search" class="tab off"></section><section id="tab-saved" class="tab off"></section><section id="tab-settings" class="tab off"></section></div>' +
       '<div id="pages"></div><div id="dock" class="dock hidden"></div>' +
-      '<nav id="nav">' + [['feed', 'home', 'Feeds'], ['search', 'compass', 'Search'], ['saved', 'mark', 'Saved'], ['settings', 'gear', 'Settings']].map(function (b) {
-        return '<button data-act="tab" data-tab="' + b[0] + '"' + (b[0] === 'settings' ? ' data-hold="quicktheme"' : b[0] === 'feed' ? ' data-hold="feeds"' : '') + ' aria-label="' + b[2] + '"' + (b[0] === 'feed' ? ' class="on"' : '') + '>' + U.icon(b[1]) + '</button>';
+      '<nav id="nav">' + [['feed', 'star', 'Feeds'], ['search', 'scope', 'Discover'], ['saved', 'bmstar', 'Bookmarks'], ['settings', 'smile', 'Nook']].map(function (b) {
+        return '<button data-act="tab" data-tab="' + b[0] + '"' + (b[0] === 'settings' ? ' data-hold="quicktheme"' : b[0] === 'feed' ? ' data-hold="feeds"' : '') + ' aria-label="' + b[2] + '"' + (b[0] === 'feed' ? ' class="on"' : '') + '>' + U.icon(b[1]) + '<span>' + b[2] + '</span></button>';
       }).join('') + '</nav>' +
       '<div id="scrim"></div><div id="sheet"></div><div id="viewer"></div><div id="hover"></div><div id="toast"></div>';
     ACT.quicktheme = function () {
       var order = ['linen', 'sepia', 'ink'], cur = ME.themeNow();
       ME.set.theme = order[(order.indexOf(cur) + 1) % 3]; ME.saveSet(); A.look(); NAT.haptic('heavy');
-      A.toast({ linen: 'Soft Linen', sepia: 'Warm Sepia', ink: 'True Black Ink' }[ME.set.theme]);
+      A.toast({ linen: 'Cream', sepia: 'Warm Sepia', ink: 'Cocoa Night' }[ME.set.theme]);
       if (tab === 'settings') A.drawTab('settings');
     };
     wire();

@@ -34,66 +34,130 @@
     stack: '<path d="m12 4 8.5 4.5L12 13 3.5 8.5z"/><path d="m3.5 12.5 8.5 4.5 8.5-4.5"/>',
     text: '<path d="M4 18 9 6l5 12M5.8 14h6.4M15 18l3-7.5L21 18m-5-2h4"/>',
     star: '<path d="m12 3.2 2.6 5.6 6.1.7-4.5 4.2 1.2 6-5.4-3-5.4 3 1.2-6-4.5-4.2 6.1-.7z"/>',
-    arrow: '<path d="M25 26C20 22 14 17 9 8"/><path d="M5 13 9 7.5l6 2"/>'
+    arrow: '<path d="M25 26C20 22 14 17 9 8"/><path d="M5 13 9 7.5l6 2"/>',
+    scope: '<path d="m3.5 13.5 11-5.5 2.2 4.4-11 5.5z"/><path d="m14.5 8 3.6-1.8 2.2 4.4-3.6 1.8"/><path d="m10 15.5-3 5.5m4-5.8 2.8 5.8"/>',
+    bmstar: '<path d="M14 4H6.5a1 1 0 0 0-1 1v15l6.5-4.5 6.5 4.5v-7.5"/><path d="m18.5 2.2.9 2 2.2.3-1.6 1.5.4 2.2-1.9-1.1-1.9 1.1.4-2.2-1.6-1.5 2.2-.3z"/>',
+    smile: '<circle cx="12" cy="12" r="9"/><path d="M8.3 14.2a4.3 4.3 0 0 0 7.4 0"/><path d="M9 9.6v.6M15 9.6v.6"/>'
   };
   U.icon = function (n, cls) { return '<svg class="i ' + (cls || '') + '" viewBox="0 0 24 24" aria-hidden="true">' + (P[n] || '') + '</svg>'; };
   var I = U.icon;
+
+  // ---------- little drawings (cards without a picture, the mascot) ----------
+  var ART = {
+    cup: '<path d="M23 4c-2.5 3 2.5 4.5 0 8M31 2c-2.5 3 2.5 4.5 0 8M39 4c-2.5 3 2.5 4.5 0 8" fill="none" stroke-width="2"/>' +
+      '<path d="M48 26h3.5a7.5 7.5 0 0 1 0 15H47" fill="none"/><path d="M12 20h36v21a13 13 0 0 1-13 13H25a13 13 0 0 1-13-13z" fill="#FFF8EC"/>' +
+      '<ellipse cx="30" cy="20" rx="18" ry="4.5" fill="#8B5A36"/><path d="M21 33q2.5 2.6 5 0M34 33q2.5 2.6 5 0M26.5 39q3.5 3 7 0" fill="none"/>' +
+      '<circle cx="18.5" cy="38" r="2.6" fill="#F6A893" stroke="none"/><circle cx="41.5" cy="38" r="2.6" fill="#F6A893" stroke="none"/>',
+    radio: '<path d="m40 18 10-11" fill="none"/><path d="M50 3.5a7 7 0 0 1 5 5M52 .5a11 11 0 0 1 8 8" fill="none" stroke="#F0856A"/>' +
+      '<rect x="6" y="18" width="52" height="36" rx="8" fill="#F4B860"/><circle cx="22" cy="36" r="10" fill="#8B5A36"/>' +
+      '<path d="M17 32h10M16 36h12M17 40h10" fill="none" stroke="#F4B860" stroke-width="1.6"/><rect x="37" y="26" width="15" height="8" rx="2" fill="#FFF8EC"/>' +
+      '<circle cx="40.5" cy="44" r="3" fill="#FFF8EC"/><circle cx="49" cy="44" r="3" fill="#FFF8EC"/>',
+    book: '<path d="M32 30V14" fill="none"/><path d="M32 22c-7 0-11-4-11-10 7 0 11 4 11 10z" fill="#8FCB9E"/><path d="M32 18c6 0 10-4 10-9-6 0-10 3.5-10 9z" fill="#8FCB9E"/>' +
+      '<path d="M4 34l28 7 28-7v16l-28 7-28-7z" fill="#F0856A"/><path d="M6 31l26 6 26-6v15l-26 6-26-6z" fill="#FFF8EC"/><path d="M32 37v15" fill="none"/>' +
+      '<path d="M12 37l13 3M12 41l13 3M39 40l13-3M39 44l13-3" fill="none" stroke-width="1.4"/>',
+    plant: '<path d="M32 36V20" fill="none"/><path d="M32 26c-9 0-14-5-14-12 9 0 14 5 14 12z" fill="#8FCB9E"/><path d="M32 24c8 0 12-5 12-11-8 0-12 4.5-12 11z" fill="#A6D8B2"/>' +
+      '<path d="M16 36h32l-4 20H20z" fill="#F0856A"/><path d="M14 34h36v6H14z" fill="#F6A893"/>',
+    mail: '<rect x="6" y="14" width="52" height="38" rx="6" fill="#FFF8EC"/><path d="m8 18 24 17 24-17" fill="none"/>' +
+      '<path d="M32 46c-6-4-8-6.5-8-9a3.6 3.6 0 0 1 8-1.6 3.6 3.6 0 0 1 8 1.6c0 2.5-2 5-8 9z" fill="#F0856A" stroke-width="1.6"/>',
+    camera: '<rect x="6" y="18" width="52" height="34" rx="8" fill="#A6CDEE"/><path d="M22 18l4-7h12l4 7" fill="#FFF8EC"/>' +
+      '<circle cx="32" cy="35" r="11" fill="#FFF8EC"/><circle cx="32" cy="35" r="5.5" fill="#8B5A36"/><circle cx="49" cy="26" r="2.4" fill="#F6CC45"/>',
+    starface: '<path d="m32 5 7.8 16.4 18 2.2-13.2 12.4 3.4 17.8L32 45l-16 8.8 3.4-17.8L6.2 23.6l18-2.2z" fill="#F6CC45"/>' +
+      '<path d="M25 30q2 2 4 0M35 30q2 2 4 0M28.5 36q3.5 3 7 0" fill="none" stroke-width="2"/>'
+  };
+  U.art = function (name, cls) { return '<svg class="art ' + (cls || '') + '" viewBox="0 0 64 64" aria-hidden="true"><g stroke="var(--edge)" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round">' + (ART[name] || ART.cup) + '</g></svg>'; };
+  function artFor(p) {
+    if (p.kind === 'image' || p.kind === 'gallery' || p.kind === 'video') return 'camera';
+    if (p.kind === 'link') return R.isArticle(p) ? 'book' : 'radio';
+    return ['mail', 'book', 'plant', 'cup'][(p.id.charCodeAt(0) + p.id.length) % 4];
+  }
 
   // Every post on screen, by id, so a tap can find it.
   U.posts = {};
   U.keep = function (p) { U.posts[p.id] = p; return p; };
 
-  // ---------- the post card ----------
-  U.card = function (p, opts) {
+  // ---------- the post card: bento sizes ----------
+  // shape: 'wide' (picture on the left), 'half' (two side by side), 'ill' (a little drawing on the left).
+  var TONES = ['peach', 'mint', 'sky', 'butter', 'coral', 'lav'];
+  U.card = function (p, opts, shape, n) {
     opts = opts || {};
     U.keep(p);
+    shape = shape || (p.thumb && p.thumb.url ? 'wide' : 'ill');
     var saved = ME.isSaved(p.id), read = ME.readSet[p.id];
+    var tone = TONES[(n == null ? p.id.charCodeAt(1) || 0 : n) % TONES.length];
     var th = '';
-    if (p.thumb && p.thumb.url) {
+    if (shape === 'wide' && p.thumb && p.thumb.url) {
       var badge = p.kind === 'gallery' ? '<span class="badge">' + I('images', 'sm') + p.images.length + '</span>'
         : p.kind === 'video' ? '<span class="badge">' + I('play', 'sm fill') + (p.video && p.video.gif ? 'GIF' : '') + '</span>' : '';
       th = '<div class="th"><img loading="lazy" decoding="async" src="' + e(p.thumb.url) + '" alt="">' + badge + '</div>';
     }
-    var tags = '<span class="pill sm ' + R.hue(p.sub) + '" data-act="sub" data-sub="' + e(p.sub) + '">r/' + e(p.sub) + '</span>';
-    if (p.pinned) tags += '<span class="pill sm butter">Pinned</span>';
-    if (p.flair) tags += '<span class="pill sm ghost">' + e(p.flair.slice(0, 28)) + '</span>';
-    if (p.nsfw) tags += '<span class="pill sm coral">NSFW</span>';
-    if (p.spoiler) tags += '<span class="pill sm lav">Spoiler</span>';
-    var ex = p.excerpt && (p.kind === 'self' || !th) ? '<p class="ex">' + e(p.excerpt) + '</p>' : '';
-    var meta = 'u/' + e(p.author) + ' • ' + R.ago(p.created) + (p.kind === 'link' && p.domain ? ' • ' + e(p.domain) : '');
+    var kindWord = { image: 'Photo', gallery: 'Gallery', video: p.video && p.video.gif ? 'GIF' : 'Video', link: R.isArticle(p) ? 'Article' : 'Link', self: 'Text' }[p.kind] || 'Post';
+    var tags = '<span class="tag ' + R.hue(p.flair || kindWord) + '">' + e((p.flair || kindWord).slice(0, 24)) + '</span>';
+    if (p.pinned) tags += '<span class="tag butter">Pinned</span>';
+    if (p.nsfw) tags += '<span class="tag coral">NSFW</span>';
+    if (p.spoiler) tags += '<span class="tag lav">Spoiler</span>';
+    var meta = '<span class="src" data-act="sub" data-sub="' + e(p.sub) + '">r/' + e(p.sub) + '</span> • ' + R.ago(p.created) + ' ago';
+    var stats = p.score == null ? '' : '<span class="stat">' + I('star', 'sm fill') + R.num(p.score) + '</span>';
+    var talk = p.comments == null ? '' : R.num(p.comments) + ' comments';
     var note = opts.note && opts.note.note ? '<div class="note">' + e(opts.note.note.slice(0, 240)) + '</div>' : '';
-    // As in the mockup: upvotes in mint (sky when the community's own colour is mint), comments in butter.
-    var hue = R.hue(p.sub);
-    var chips = p.score == null ? '' : '<span class="pill sm ' + (hue === 'mint' ? 'sky' : 'mint') + '">' + R.num(p.score) + ' upvotes</span><span class="pill sm ' + (hue === 'butter' ? 'lav' : 'butter') + '">' + R.num(p.comments) + ' comments</span>';
-    if (saved) chips += '<span class="pill sm mint">' + I('mark', 'sm fill') + 'Saved</span>';
+    var extra = '';
     if (opts.note) {
-      chips += opts.note.offline ? '<span class="pill sm mint">' + I('cloud', 'sm') + 'Offline</span>' : '';
-      chips += '<button class="pill sm sky" data-act="note" data-id="' + p.id + '">' + I('note', 'sm') + (opts.note.note ? 'Edit note' : 'Note') + '</button>';
+      extra = '<div class="row">' + (opts.note.offline ? '<span class="tag mint">' + I('cloud', 'sm') + 'Offline</span>' : '') +
+        '<button class="tag sky" data-act="note" data-id="' + p.id + '">' + I('note', 'sm') + (opts.note.note ? 'Edit note' : 'Note') + '</button>' +
+        (ME.marksOf(p.id).length ? '<span class="tag butter">' + I('star', 'sm') + ME.marksOf(p.id).length + ' underlined</span>' : '') + '</div>';
     }
-    return '<article class="card post' + (read && !opts.note ? ' read' : '') + (p.nsfw && !ME.set.nsfw ? ' nsfw-blur' : '') + '" data-act="open" data-id="' + p.id + '" data-hold="postmenu" data-hover="post:' + p.id + '">' +
-      '<div><div class="pc-top">' + tags + '</div><h3>' + e(p.title) + '</h3><div class="meta">' + meta + '</div>' + ex + '</div>' + th +
-      note + '<div class="chips">' + chips + '</div></article>';
+    var mark = '<button class="bm" data-act="save" data-id="' + p.id + '" aria-label="' + (saved ? 'Saved' : 'Save') + '">' + I('bmstar', saved ? 'on' : '') + '</button>';
+    var body;
+    if (shape === 'wide') {
+      body = th + '<div class="bx"><h3>' + e(p.title) + '</h3><div class="meta">' + meta + '</div>' +
+        '<div class="row">' + tags + '<span class="grow"></span>' + stats + '</div></div>';
+    } else if (shape === 'half') {
+      body = U.art(artFor(p)) + (saved ? '<span class="sticker">' + U.art('starface') + '</span>' : '') +
+        '<h3>' + e(p.title) + '</h3><div class="meta">' + meta + '</div>' + (talk ? '<div class="meta">' + talk + '</div>' : '') +
+        '<div class="row">' + tags + '</div>';
+    } else {
+      body = U.art(artFor(p)) + '<div class="bx"><h3>' + e(p.title) + '</h3><div class="meta">' + meta + (talk ? ' • ' + talk : '') + '</div>' +
+        '<div class="row">' + tags + '<span class="grow"></span>' + stats + mark + '</div></div>';
+    }
+    return '<article class="card post b-' + shape + ' t-' + tone + (read && !opts.note ? ' read' : '') + (p.nsfw && !ME.set.nsfw ? ' nsfw-blur' : '') + '" data-act="open" data-id="' + p.id + '" data-hold="postmenu" data-hover="post:' + p.id + '">' +
+      body + note + extra + '</article>';
+  };
+  // A list of posts as a bento box: pictures wide, two short text posts side by side, the rest with a drawing.
+  U.bento = function (posts, opts) {
+    opts = opts || {};
+    var h = '<div class="bento">', i = 0, n = 0, pair = false;
+    var pic = function (x) { return x && x.thumb && x.thumb.url; };
+    while (i < posts.length) {
+      var p = posts[i], q = posts[i + 1];
+      if (pic(p)) { h += U.card(p, opts, 'wide', n++); i++; pair = false; continue; }
+      if (!pair && !opts.note && q && !pic(q) && p.title.length < 70 && q.title.length < 70) {
+        h += U.card(p, opts, 'half', n++) + U.card(q, opts, 'half', n++); i += 2; pair = true; continue;
+      }
+      h += U.card(p, opts, 'ill', n++); i++; pair = false;
+    }
+    return h + '</div>';
   };
 
   // ---------- the home feed ----------
   U.feedPills = function (fd) {
     var s = fd.src, h = '';
-    h += '<button class="pill coral' + (s.type === 'curated' ? ' on' : '') + '" data-act="src" data-src="curated">Curated</button>';
-    h += '<button class="pill butter' + (s.type === 'saved' ? ' on' : '') + '" data-act="src" data-src="saved">Saved</button>';
-    h += '<span class="sep"></span>';
-    // Hot and New, then your multis (as in the mockup), then the other sorts.
-    function sortPill(x) {
-      var label = x[1] + (x[0] === 'top' && fd.sort === 'top' ? ' · ' + (R.TOPS.filter(function (t) { return t[0] === fd.t; })[0] || ['', 'Today'])[1] : '');
-      return '<button class="pill ' + x[2] + (fd.sort === x[0] ? ' on' : '') + (s.type === 'saved' ? ' dim' : '') + '" data-act="sort" data-sort="' + x[0] + '">' + label + '</button>';
-    }
-    h += sortPill(['hot', 'Hot', 'mint']) + sortPill(['new', 'New', 'sky']);
-    var mhues = ['lav', 'coral', 'butter', 'sky', 'mint'];
+    // All your communities, your multis, then the sort. The chosen one wears a dot.
+    var dot = '<i class="dot"></i>';
+    h += '<button class="pill cream' + (s.type === 'curated' ? ' on' : '') + '" data-act="src" data-src="curated">' + (s.type === 'curated' ? dot : '') + 'All Feeds (' + ME.subs.length + ')</button>';
+    var mhues = ['coral', 'sky', 'butter', 'mint', 'lav'];
     ME.multis.forEach(function (m, i) {
-      h += '<button class="pill ' + mhues[i % mhues.length] + (s.type === 'multi' && s.name === m.name ? ' on' : '') + '" data-act="src" data-src="multi" data-i="' + i + '">' + e(m.name) + '</button>';
+      var on = s.type === 'multi' && s.name === m.name;
+      h += '<button class="pill ' + mhues[i % mhues.length] + (on ? ' on' : '') + '" data-act="src" data-src="multi" data-i="' + i + '">' + (on ? dot : '') + e(m.name) + '</button>';
     });
-    h += sortPill(['top', 'Top', 'lav']) + sortPill(['rising', 'Rising', 'butter']);
+    if (s.type === 'saved') h += '<button class="pill butter on" data-act="src" data-src="saved">' + dot + 'Saved</button>';
+    var sortName = { hot: 'Hot', new: 'New', top: 'Top', rising: 'Rising' }[fd.sort] + (fd.sort === 'top' ? ' · ' + (R.TOPS.filter(function (t) { return t[0] === fd.t; })[0] || ['', 'Today'])[1] : '');
+    h += '<button class="pill cream" data-act="sortsheet">' + I('sort', 'sm') + sortName + '</button>';
     h += '<button class="pill add" data-act="feeds" aria-label="Your feeds">' + I('plus', 'sm') + '</button>';
     return h;
+  };
+  U.sortSheet = function (cur) {
+    return '<div class="grab"></div><h3>Sort</h3>' + [['hot', 'Hot'], ['new', 'New'], ['top', 'Top'], ['rising', 'Rising']].map(function (x) {
+      return '<button class="opt' + (x[0] === cur ? ' on' : '') + '" data-act="sort" data-sort="' + x[0] + '">' + x[1] + (x[0] === cur ? '<span class="r">' + I('check', 'sm') + '</span>' : '') + '</button>';
+    }).join('');
   };
 
   U.feedBody = function (fd) {
@@ -107,9 +171,7 @@
     if (!fd.posts.length && fd.err) return h + '<div class="empty"><h2>Could not load</h2><p>' + e(fd.err) + '</p><button class="btn main" data-act="retry">Try again</button><p class="small" style="margin-top:14px">Still stuck? <span class="lnk" data-act="showreddit">Open Reddit once</span> so Reddit can check Folio\'s browser.</p></div>';
     if (!fd.posts.length && fd.needSubs) return h + U.noSubs();
     if (!fd.posts.length && fd.done) return h + '<div class="empty"><h2>Nothing here</h2><p>' + (fd.muted ? fd.muted + ' posts were hidden by your mute filters. ' : '') + 'Try another sort.</p></div>';
-    h += '<div class="list">';
-    fd.posts.forEach(function (p) { h += U.card(p, fd.src.type === 'saved' ? { note: ME.savedOf(p.id) } : null); });
-    h += '</div>';
+    h += U.bento(fd.posts);
     h += U.feedEnd(fd);
     return h;
   };
@@ -130,12 +192,14 @@
       '<p class="small">Separate names with commas or spaces. ' + (F.AUTH.signed() ? '<span class="lnk" data-act="importmine">Bring in my Reddit subscriptions</span>' : 'Signed in with Reddit? Settings can bring in your subscriptions.') + '</p></div>';
   };
 
+  U.hello = function () {
+    var h = new Date().getHours(), u = F.AUTH.user();
+    return (h < 5 ? 'Up late' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening') + (u ? ', ' + e(u) : '') + '! ✨';
+  };
   U.feedTab = function (fd) {
-    var u = F.AUTH.user();
-    return '<div class="head"><h1>Folio</h1>' +
-      '<button class="cbtn" data-act="tab" data-tab="search" aria-label="Search">' + I('search') + '</button>' +
-      '<button class="cbtn" data-act="tab" data-tab="settings" data-to="account" aria-label="Account">' + (u ? '<b style="font-size:15px">' + e(u[0].toUpperCase()) + '</b>' : I('user')) + '</button></div>' +
-      '<div class="pills ruled" id="fpills">' + U.feedPills(fd) + '</div><div id="fbody">' + U.feedBody(fd) + '</div>';
+    return '<div class="hello"><span class="mascot">' + U.art('cup') + '</span><div><h1>Folio</h1><p>' + U.hello() + '</p></div></div>' +
+      '<button class="searchbar" data-act="tab" data-tab="search">' + I('search') + '<span>Search posts &amp; communities…</span></button>' +
+      '<div class="pills" id="fpills">' + U.feedPills(fd) + '</div><div id="fbody">' + U.feedBody(fd) + '</div>';
   };
 
   // ---------- a community or person (a pushed page) ----------
@@ -280,16 +344,16 @@
   // ---------- Saved ----------
   U.savedTab = function (q) {
     var list = ME.searchSaved(q), off = ME.saved.filter(function (s) { return s.offline; }).length;
-    var h = '<div class="head"><h1>Saved<small>' + ME.saved.length + ' kept · ' + off + ' ready offline</small></h1>' +
+    var h = '<div class="head"><h1>Bookmarks<small>' + ME.saved.length + ' kept · ' + off + ' ready offline</small></h1>' +
       (ME.saved.length ? '<button class="cbtn" data-act="offlineall" aria-label="Keep all offline">' + I('cloud') + '</button>' : '') + '</div>';
     if (!ME.saved.length) return h + '<div class="empty">' + I('mark') + '<h2>Nothing saved yet</h2><p>Saved posts keep their comments and articles on the phone, so you can read them with no signal. You can add a note to each one.</p></div>';
     if (!list.length) return h + '<div class="empty"><p>Nothing saved matches "' + e(q) + '".</p></div>';
-    return h + '<div class="list">' + list.map(function (s) { return U.card(s.post, { note: s }); }).join('') + '</div>';
+    return h + '<div class="bento">' + list.map(function (s, i) { return U.card(s.post, { note: s }, s.post.thumb && s.post.thumb.url ? 'wide' : 'ill', i); }).join('') + '</div>';
   };
 
   // ---------- Search ----------
   U.searchTab = function (S) {
-    var h = '<div class="head"><h1>Search</h1></div>';
+    var h = '<div class="head"><h1>Discover<small>Search Reddit. Nothing is suggested.</small></h1></div>';
     if (S.loading) return h + '<div class="spin"></div>';
     if (S.err) return h + '<div class="empty"><p>' + e(S.err) + '</p></div>';
     if (S.q && S.results) {
@@ -302,9 +366,9 @@
             '<button class="pill sm ' + (mine ? 'mint on' : 'coral') + '" data-act="join" data-sub="' + e(c.name) + '">' + (mine ? 'Added' : 'Add') + '</button></div>';
         }).join('') + '</div>';
       }
-      if (S.scope === 'saved') return h + '<div class="list">' + (S.results.length ? S.results.map(function (s) { return U.card(s.post, { note: s }); }).join('') : '<div class="empty"><p>Nothing saved matches.</p></div>') + '</div>';
+      if (S.scope === 'saved') return h + (S.results.length ? '<div class="bento">' + S.results.map(function (s, i) { return U.card(s.post, { note: s }, s.post.thumb && s.post.thumb.url ? 'wide' : 'ill', i); }).join('') + '</div>' : '<div class="empty"><p>Nothing saved matches.</p></div>');
       if (!S.results.length) return h + '<div class="empty"><p>No posts found for "' + e(S.q) + '".</p></div>';
-      return h + '<div class="list">' + S.results.map(function (p) { return U.card(p); }).join('') + '</div>';
+      return h + U.bento(S.results);
     }
     // Nothing typed yet: your own communities to jump into.
     if (!ME.subs.length) return h + U.noSubs();
@@ -325,8 +389,8 @@
     return '<div class="minis">' + opts.map(function (o) { return '<button class="pill sm ' + (ME.set[key] === o[0] ? 'coral on' : 'ghost') + '" data-act="setv" data-k="' + key + '" data-v="' + o[0] + '">' + o[1] + '</button>'; }).join('') + '</div>';
   }
   U.settingsTab = function () {
-    var S = ME.set, h = '<div class="head"><h1>Settings<small>No ads. No tracking. Everything stays on this phone.</small></h1></div>';
-    var themes = [['auto', 'Auto', 'linear-gradient(135deg,#F7F4EF 33%,#F3E9D7 33% 66%,#000 66%)'], ['linen', 'Soft Linen', '#F7F4EF'], ['sepia', 'Warm Sepia', '#F3E9D7'], ['ink', 'Black Ink', '#000']];
+    var S = ME.set, h = '<div class="head"><span class="mascot sm">' + U.art('cup') + '</span><h1>Nook<small>Settings. No ads, no tracking; everything stays on this phone.</small></h1></div>';
+    var themes = [['auto', 'Auto', 'linear-gradient(135deg,#FDF3E2 33%,#F2E2C4 33% 66%,#15110E 66%)'], ['linen', 'Cream', '#FDF3E2'], ['sepia', 'Warm Sepia', '#F2E2C4'], ['ink', 'Cocoa Night', '#15110E']];
     h += '<div class="sec"><div class="lbl">Reading</div><div class="card"><div class="themes">' + themes.map(function (t) {
       return '<button class="tcard' + (S.theme === t[0] ? ' on' : '') + '" data-act="setv" data-k="theme" data-v="' + t[0] + '"><i style="background:' + t[2] + ';box-shadow:inset 0 0 0 1px rgba(128,128,128,.3)"></i>' + t[1] + '</button>';
     }).join('') + '</div>' +
@@ -444,7 +508,7 @@
     }).join('');
   };
   U.looksSheet = function () {
-    var S = ME.set, themes = [['auto', 'Auto'], ['linen', 'Soft Linen'], ['sepia', 'Warm Sepia'], ['ink', 'Black Ink']];
+    var S = ME.set, themes = [['auto', 'Auto'], ['linen', 'Cream'], ['sepia', 'Warm Sepia'], ['ink', 'Cocoa Night']];
     return '<div class="grab"></div><h3>Text and theme</h3><div class="minis" style="margin-bottom:14px">' + themes.map(function (t) {
       return '<button class="pill ' + (S.theme === t[0] ? 'coral on' : 'ghost') + '" data-act="setv" data-k="theme" data-v="' + t[0] + '">' + t[1] + '</button>';
     }).join('') + '</div><p class="small">Text size: ' + S.size + ' px</p><input type="range" min="14" max="23" step="1" value="' + S.size + '" data-input="size">' +

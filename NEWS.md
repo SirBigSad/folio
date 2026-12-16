@@ -1,8 +1,8 @@
-Folio build 7
+Folio build 8
 
-- New look, matched to the three-phone mockup: lighter cards on the linen page, smaller pastel pills with a line under the row, the floating nav pill, outlined pills on a post (Post, Images, Comments, sort, Reader, flair), comment bubbles with a thin thread line, and a "Next Thread" pill.
-- Reader mode as cards: a title card, one card per paragraph, a coral, mint and sky pill row, and "Saved Thread • Reader" for saved posts. Text posts open in Reader too.
-- Select words in Reader to underline them, and add a margin note: it shows in handwriting with a gold star, like an S Pen note. Underlines and margin notes are saved with the post, found by search, and kept in the backup file.
-- Only your communities: any post from a community you did not choose is dropped. If Reddit's page for all your communities together comes back as some other feed, Folio reads each of your communities on its own and mixes them.
+- A new cosy look: cream paper, dark-brown outlines with a small drop edge, and pastel cards in bento sizes. Posts with a picture are wide; two short text posts sit side by side; the rest get a little drawing (a cup, a radio, a book, a plant, a letter or a camera).
+- The feed starts with a coffee-cup mascot, a greeting for the time of day, and a search bar. The pills are All Feeds, your multis and the sort (tap it to choose Hot, New, Top or Rising).
+- The bottom bar has words: Feeds, Discover (search), Bookmarks (saved) and Nook (settings). The bookmark on a card saves it in one tap.
+- Threads, Reader, Bookmarks and settings wear the same outlines. Themes are now Cream, Warm Sepia and Cocoa Night.
 
 Tested on a computer with a pretend Reddit only. Not yet tried on a phone.
