@@ -78,12 +78,12 @@ class RedditPipe {
                     return !(u.startsWith("https://www.reddit.com/") || u.startsWith("https://reddit.com/"));
                 }
                 @Override public void onPageFinished(WebView v, String url) {
-                    if (cur != null && isPage(cur)) watchPage(cur[0], cur[1].contains("/comments/"));
+                    if (cur != null && isPage(cur)) watchPage(cur[0], cur[1].contains("/comments/"), cur[1].contains("#folio-more"));
                     else if (state != 2) probeSoon(900);
                 }
             });
-            // Behind the reader, one pixel, out of sight: it only has to run, not be seen.
-            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(1, 1);
+            // Behind the reader, full size but see-through and covered: Reddit loads comments only for a real-sized screen.
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, -1);
             view.setAlpha(0f);
             box.addView(view, 0, lp);
         }
@@ -159,7 +159,7 @@ class RedditPipe {
         if (isPage(cur)) {
             // A normal page is opened as you would open it, so Reddit's own check can run; then its posts are read.
             curTimer = () -> grab(id, false);
-            main.postDelayed(curTimer, 25000);
+            main.postDelayed(curTimer, cur[1].contains("#folio-more") ? 60000 : cur[1].contains("/comments/") ? 30000 : 25000);
             view.loadUrl(cur[1]);
         } else {
             curTimer = () -> finish(id, "{\"status\":0,\"headers\":{},\"body\":\"\"}");
@@ -192,12 +192,29 @@ class RedditPipe {
         try { return new JSONObject().put("status", 200).put("headers", new JSONObject()).put("body", html == null ? "" : html).toString(); }
         catch (Exception e) { return "{\"status\":0,\"headers\":{},\"body\":\"\"}"; }
     }
-    /** After each load (Reddit's check may reload the page), wait for posts or comments to be on it. */
-    private void watchPage(String id, boolean thread) {
-        view.evaluateJavascript("(function(){var n=0;function tick(){"
-                + "var p=document.querySelector('shreddit-post'),c=document.querySelector('shreddit-comment');"
-                + "if(" + (thread ? "c||(p&&n>=10)" : "p") + "){setTimeout(function(){FolioPipe.page(" + JSONObject.quote(id) + "," + SNAP + ")},400);return}"
-                + "if(n++<40)setTimeout(tick,500)}tick()})()", null);
+    /**
+     * After each load (Reddit's check may reload the page), wait for posts to be on it. On a thread, Reddit sends only
+     * the first few comments and loads the rest as you scroll: scroll, tap its "more replies" and "more comments"
+     * buttons, and copy the page once no new comments have come for a few seconds (or at the limit).
+     */
+    private void watchPage(String id, boolean thread, boolean deep) {
+        String send = "FolioPipe.page(" + JSONObject.quote(id) + "," + SNAP + ")";
+        if (!thread) {
+            view.evaluateJavascript("(function(){var n=0;function tick(){if(document.querySelector('shreddit-post')){setTimeout(function(){" + send + "},400);return}"
+                    + "if(n++<40)setTimeout(tick,500)}tick()})()", null);
+            return;
+        }
+        view.evaluateJavascript("(function(){var t0=Date.now(),last=-1,same=0,max=" + (deep ? 800 : 300) + ",limit=" + (deep ? 50000 : 20000) + ";"
+                + "function n(){return document.querySelectorAll('shreddit-comment').length}"
+                + "function poke(){"
+                + "document.querySelectorAll('faceplate-partial').forEach(function(p){try{p.scrollIntoView({block:'center'})}catch(e){}});"
+                + "document.querySelectorAll('button').forEach(function(b){var x=(b.textContent||'').replace(/\\s+/g,' ').trim();"
+                + "if(/^\\d*\\s*more repl|more comments|view more|load more/i.test(x)&&!b.__folio){b.__folio=1;try{b.click()}catch(e){}}});"
+                + "window.scrollTo(0,document.documentElement.scrollHeight)}"
+                + "function tick(){if(!document.querySelector('shreddit-post')){if(Date.now()-t0<20000)setTimeout(tick,500);return}"
+                + "var k=n();if(k===last)same++;else{same=0;last=k}"
+                + "if(k>=max||Date.now()-t0>limit||(k>0&&same>=6)||same>=12){" + send + ";return}"
+                + "poke();setTimeout(tick,600)}tick()})()", null);
     }
 
     private void run(String id, String url, String opts) {
@@ -269,7 +286,7 @@ class RedditPipe {
         act.holdBack(false);
         view.setAlpha(0f);
         view.getSettings().setBlockNetworkImage(true);
-        box.addView(view, 0, new FrameLayout.LayoutParams(1, 1));
+        box.addView(view, 0, new FrameLayout.LayoutParams(-1, -1));
     }
     boolean showing() { return overlay != null; }
     void closeOverlay() { main.post(this::afterDone); }

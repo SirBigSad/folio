@@ -274,11 +274,18 @@
       '<div class="seg">' + seg + '</div>' +
       '<div class="scroll">' + off + rssNote + full + note +
       '<div class="chead" id="t-comments"><h3>Comments (' + R.num(count) + ')</h3></div>' +
-      '<div class="comments">' + cms + '</div>' + (th.comments && th.comments.length ? '<div class="end"><p>End of comments</p></div>' : '') + '</div>' +
+      '<div class="comments">' + cms + '</div>' + (th.comments && th.comments.length ? U.commentsEnd(th, count) : '') + '</div>' +
       '<div class="jump"><button class="pill op" data-act="jumpop" aria-label="Jump between the poster\'s replies">OP</button>' +
       '<button class="pill butter on" data-act="jump" data-hold="jumpup">Next Thread ' + I('down', 'sm') + '</button></div>';
   };
 
+  // Reddit's normal page brings comments in batches: offer to fetch the rest when fewer arrived than the post has.
+  U.commentsEnd = function (th, count) {
+    var total = th.post && th.post.comments, short = total && count < total;
+    if (th.deeping) return '<div class="end"><div class="spin"></div><p>Asking Reddit for more comments…</p></div>';
+    if (short && (th.html || th.rss)) return '<div class="end"><p>' + R.num(count) + ' of ' + R.num(total) + ' comments</p><button class="btn soft" data-act="morecomments">' + I('down', 'sm') + 'Load more comments</button></div>';
+    return '<div class="end"><p>End of comments</p></div>';
+  };
   U.comments = function (list, p) {
     if (!list.length) return '<div class="empty"><p>No comments yet.</p></div>';
     return list.map(function (c) { return U.comment(c, p); }).join('');

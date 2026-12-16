@@ -183,7 +183,8 @@
       },
       html: function () {
         if (/^\/(api|subreddits)\//.test(path)) { var e0 = new Error('Not on Reddit\'s normal pages.'); e0.status = 404; return Promise.reject(e0); }
-        return NET.get(opts.next ? R.WWW + opts.next : htmlUrl(path, query), { ttl: opts.ttl, raw: true, prio: opts.prio }).then(function (r) {
+        // "#folio-more" (never sent to Reddit) asks Folio's browser to keep loading comments for longer.
+        return NET.get(opts.next ? R.WWW + opts.next : htmlUrl(path, query) + (opts.deep ? '#folio-more' : ''), { ttl: opts.deep ? 0 : opts.ttl, raw: true, prio: opts.prio }).then(function (r) {
           if ((r.text || '').indexOf('<shreddit-') < 0) { var e = new Error('Reddit\'s page had no posts Folio could read.'); e.status = -1; e.detail = (r.text || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120); throw e; }
           return { r: r, html: true, text: r.text };
         });
@@ -325,7 +326,7 @@
     wireThread(it);
     loadThread(it);
   };
-  function loadThread(it) {
+  function loadThread(it, deep) {
     var th = it.s;
     th.cerr = '';
     var sub = th.post ? th.post.sub : '';
@@ -339,7 +340,10 @@
       th.comments = T.comments;
       th.offline = offline ? at : 0;
     };
-    A.getList(path, { sort: th.sort, limit: 200, depth: ME.set.depth, context: th.focus ? 3 : undefined }, { ttl: NET.TTL.thread }).then(function (got) {
+    var ask = { sort: th.sort, limit: 500, depth: ME.set.depth, context: th.focus ? 3 : undefined };
+    var how = { ttl: deep ? 0 : NET.TTL.thread, deep: !!deep };
+    A.getList(path, ask, how).then(function (got) {
+      th.deeping = false;
       var T = A.threadOf(got);
       th.rss = !!got.rss; th.html = !!got.html;
       use(T, got.r.at, got.r.offline);
@@ -347,6 +351,8 @@
       if (ME.isSaved(th.id)) { if (got.html) F.ST.putJ('thread-' + th.id, { at: Date.now(), html: got.text }); else keepOffline(th.id, got.rss ? null : got.json, got.rss ? got.text : null); }
       autoplay(it);
     }).catch(function (err) {
+      th.deeping = false;
+      if (deep && th.comments) { A.toast('Reddit sent no more comments'); return it.redraw(); }
       if (stored) { use(stored.json ? R.thread(stored.json) : stored.html ? F.RD.shredditThread(stored.html) : R.atomThread(stored.rss), stored.at, true); th.rss = !stored.json; }
       else th.cerr = err.message + (err.detail ? ' (' + err.detail + ')' : '');
       it.redraw();
@@ -919,6 +925,7 @@
       ME.set.csort = t.s.sort; ME.saveSet();
       t.redraw(); loadThread(t);
     },
+    morecomments: function () { var t = top(); if (!t || t.kind !== 'thread' || t.s.deeping) return; t.s.deeping = true; t.redraw(); loadThread(t, true); },
     reloadthread: function () { var t = top(); if (t) { t.s.cerr = ''; t.redraw(); loadThread(t); } },
     postmenu: function (el) { var p = postOf(el); if (p) { NAT.haptic('heavy'); A.openSheet(U.postMenu(p)); } },
     mutequick: function (el) {
