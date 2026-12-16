@@ -34,9 +34,9 @@
         m3: { status: 'valid', s: { u: pic('#b9d6a8', '#6a995d', 1600, 1000), x: 1600, y: 1000 }, p: [] }
       } }),
     post({ id: 'wood1', subreddit: 'woodworking', title: 'Building a mortise and tenon dining table from salvaged ash', author: 'wood_and_grain', created_utc: now - 4 * 3600, score: 2100, num_comments: 84, is_self: false, post_hint: 'image',
-      url: 'https://i.redd.it/ash.jpg', domain: 'i.redd.it', preview: prev('#d9b48a', '#8a6237'), link_flair_text: 'Project' }),
+      url: 'https://i.redd.it/ash.jpg', domain: 'i.redd.it', preview: prev('#d9b48a', '#8a6237'), link_flair_text: 'Materials' }),
     post({ id: 'phil1', subreddit: 'philosophy', title: 'On the restorative nature of slow reading and focused thought', author: 'sterna_hirundo', created_utc: now - 26 * 3600, score: 640, num_comments: 97, is_self: false,
-      url: 'https://essays.example.org/slow-reading', domain: 'essays.example.org', preview: prev('#3a3a3a', '#7a6a55') }),
+      url: 'https://essays.example.org/slow-reading', domain: 'essays.example.org', preview: prev('#3a3a3a', '#7a6a55'), link_flair_text: 'Slow Reading' }),
     post({ id: 'vid1', subreddit: 'woodworking', title: 'Planing a board by hand, in real time', author: 'shavings', created_utc: now - 30 * 60, score: 98, num_comments: 12, is_self: false, is_video: true,
       url: 'https://v.redd.it/abc', domain: 'v.redd.it', preview: prev('#8a6237', '#3d2a14'),
       media: { reddit_video: { hls_url: 'https://v.redd.it/abc/HLSPlaylist.m3u8', fallback_url: 'https://v.redd.it/abc/DASH_720.mp4?source=fallback', width: 1280, height: 720, duration: 30, is_gif: false } } }),
@@ -118,6 +118,10 @@
       var hm = /\/comments\/([a-z0-9]+)/.exec(url);
       if (hm) { var hp = P.filter(function (q) { return q.data.id === hm[1]; })[0] || P[3]; return { status: 200, body: shPage(shPost(hp.data) + '<shreddit-comment-tree>' + comments.map(function (c) { return shComment(c, 0); }).join('') + '</shreddit-comment-tree>') }; }
       if (/more-posts/.test(url)) return { status: 200, body: P.slice(4).map(function (q) { var y = JSON.parse(JSON.stringify(q.data)); y.id += 'h'; return shPost(y); }).join('') };
+      // Reddit's page for several communities at once sent back someone else's feed (FAKE.foreign).
+      if (G.FAKE.foreign && /\/r\/[^/]*\+/.test(url)) return { status: 200, body: shPage(P.map(function (q) { var y = JSON.parse(JSON.stringify(q.data)); y.id += 'x'; y.subreddit = 'popular_stuff'; y.permalink = y.permalink.replace(/\/r\/[^/]+/, '/r/popular_stuff'); return shPost(y); }).join('')) };
+      var one = /\/r\/([A-Za-z0-9_]+)\/(hot|new|top|rising)?/.exec(url);
+      if (G.FAKE.foreign && one) return { status: 200, body: shPage(P.filter(function (q) { return q.data.subreddit.toLowerCase() === one[1].toLowerCase(); }).map(function (q) { return shPost(q.data); }).join('')) };
       return { status: 200, body: shPage('<shreddit-ad-post post-title="Buy things"></shreddit-ad-post>' + P.map(function (q) { return shPost(q.data); }).join('') + '<faceplate-partial loading="lazy" src="/svc/shreddit/community-more-posts/hot/?after=dDNf&amp;name=books"></faceplate-partial>') };
     }
     if (G.FAKE && G.FAKE.htmlOnly && /\.rss/.test(url)) return { status: 404, body: '2026-12-16T02:47:37Z https://rss.reddit.com/ Not Found' };
@@ -148,5 +152,5 @@
     }
     return { status: 404, body: '{}' };
   }
-  G.FAKE = { htmlOnly: typeof localStorage !== 'undefined' && localStorage.getItem('fakehtml') === '1', block: typeof localStorage !== 'undefined' && localStorage.getItem('fakeblock') === '1', answer: answer, posts: P, comments: comments, now: now, article: article };
+  G.FAKE = { foreign: typeof localStorage !== 'undefined' && localStorage.getItem('fakeforeign') === '1', htmlOnly: typeof localStorage !== 'undefined' && localStorage.getItem('fakehtml') === '1', block: typeof localStorage !== 'undefined' && localStorage.getItem('fakeblock') === '1', answer: answer, posts: P, comments: comments, now: now, article: article };
 })(typeof window !== 'undefined' ? window : global);

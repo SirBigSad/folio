@@ -123,12 +123,23 @@
     ME.saveSaved();
   };
   ME.setNote = function (id, text) { var s = ME.savedOf(id); if (s) { s.note = String(text || '').slice(0, 20000); s.noteAt = Date.now(); ME.saveSaved(); } };
-  // Searching what you saved: title, text, community and your note.
+  // Underlines with margin notes, from Reader mode: { b: block number, q: the words underlined, n: the note, at }.
+  ME.marksOf = function (id) { var s = ME.savedOf(id); return s && s.marks ? s.marks : []; };
+  ME.addMark = function (id, b, q, n) {
+    var s = ME.savedOf(id); if (!s) return -1;
+    s.marks = s.marks || [];
+    s.marks.push({ b: b | 0, q: String(q).slice(0, 400), n: String(n || '').slice(0, 2000), at: Date.now() });
+    ME.saveSaved();
+    return s.marks.length - 1;
+  };
+  ME.setMark = function (id, i, n) { var m = ME.marksOf(id)[i]; if (m) { m.n = String(n || '').slice(0, 2000); ME.saveSaved(); } };
+  ME.delMark = function (id, i) { var s = ME.savedOf(id); if (s && s.marks) { s.marks.splice(i, 1); ME.saveSaved(); } };
+  // Searching what you saved: title, text, community, your note and your margin notes.
   ME.searchSaved = function (q) {
     var words = String(q || '').toLowerCase().split(/\s+/).filter(Boolean);
     if (!words.length) return ME.saved.slice();
     return ME.saved.filter(function (s) {
-      var hay = [s.post.title, s.post.excerpt, s.post.sub, s.post.author, s.note, s.post.flair].join(' ').toLowerCase();
+      var hay = [s.post.title, s.post.excerpt, s.post.sub, s.post.author, s.note, s.post.flair].concat((s.marks || []).map(function (m) { return m.q + ' ' + m.n; })).join(' ').toLowerCase();
       return words.every(function (w) { return hay.indexOf(w) >= 0; });
     });
   };
@@ -148,7 +159,7 @@
       subs: ME.subs, multis: ME.multis, filters: ME.filters,
       digest: { on: ME.set.digest, size: ME.set.digestN, source: ME.set.digestSrc },
       settings: ME.set,
-      saved: ME.saved.map(function (s) { return { id: s.id, at: s.at, note: s.note || '', post: s.post }; })
+      saved: ME.saved.map(function (s) { return { id: s.id, at: s.at, note: s.note || '', marks: s.marks || [], post: s.post }; })
     };
   };
   // Adds what the file has; nothing you have is thrown away.
@@ -169,9 +180,15 @@
     (o.saved || []).forEach(function (s) {
       if (!s || !s.id) return;
       var have = ME.savedOf(s.id);
-      if (have) { if (s.note && !have.note) { have.note = s.note; n.notes++; } return; }
+      var marks = Array.isArray(s.marks) ? s.marks.filter(function (m) { return m && typeof m.q === 'string'; }) : [];
+      if (have) {
+        if (s.note && !have.note) { have.note = s.note; n.notes++; }
+        have.marks = have.marks || [];
+        marks.forEach(function (m) { if (!have.marks.some(function (x) { return x.q === m.q && x.b === m.b; })) have.marks.push(m); });
+        return;
+      }
       if (!s.post || !s.post.title) return;
-      ME.saved.push({ id: s.id, at: s.at || Date.now(), post: s.post, note: s.note || '', offline: false }); n.saved++;
+      ME.saved.push({ id: s.id, at: s.at || Date.now(), post: s.post, note: s.note || '', marks: marks, offline: false }); n.saved++;
       if (s.note) n.notes++;
     });
     ME.saved.sort(function (a, b) { return b.at - a.at; });

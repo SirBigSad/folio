@@ -1,7 +1,8 @@
-Folio build 6
+Folio build 7
 
-- Folio's hidden browser now opens each Reddit page the way you would, so Reddit's own check can run, then reads the posts and comments from it. Before, it asked for pages in the background and Reddit answered with its check instead (build 5 on the phone).
-- If one way of reading Reddit fails, Folio always moves on to the next. Before, it stopped after the data route.
-- Normal pages come before RSS now: Reddit's RSS answers "Not Found" since December.
+- New look, matched to the three-phone mockup: lighter cards on the linen page, smaller pastel pills with a line under the row, the floating nav pill, outlined pills on a post (Post, Images, Comments, sort, Reader, flair), comment bubbles with a thin thread line, and a "Next Thread" pill.
+- Reader mode as cards: a title card, one card per paragraph, a coral, mint and sky pill row, and "Saved Thread • Reader" for saved posts. Text posts open in Reader too.
+- Select words in Reader to underline them, and add a margin note: it shows in handwriting with a gold star, like an S Pen note. Underlines and margin notes are saved with the post, found by search, and kept in the backup file.
+- Only your communities: any post from a community you did not choose is dropped. If Reddit's page for all your communities together comes back as some other feed, Folio reads each of your communities on its own and mixes them.
 
-Tested on a computer with a pretend Reddit only. The Android part only compiles there; not yet tried on a phone.
+Tested on a computer with a pretend Reddit only. Not yet tried on a phone.

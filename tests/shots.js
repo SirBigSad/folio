@@ -7,7 +7,7 @@ const http = require('http'), fs = require('fs'), path = require('path');
 const SRC = path.join(__dirname, '..', 'src'), OUT = path.join(__dirname, 'shots');
 const SIZE = (process.env.SHOTS_SIZE || '412x891').split('x').map(Number);
 fs.mkdirSync(OUT, { recursive: true });
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2' };
 const server = http.createServer((q, s) => {
   const f = path.join(SRC, (q.url.split('?')[0] === '/' ? '/index.html' : q.url.split('?')[0]));
   if (!f.startsWith(SRC) || !fs.existsSync(f)) { s.writeHead(404); return s.end(); }
@@ -38,10 +38,13 @@ let errors = [], n = 0;
   const check = async (cond, what) => { if (!(await page.evaluate(cond))) errors.push('check failed: ' + what); };
 
   await page.goto(url);
+  await page.evaluate(() => { F.ME.set.theme = 'linen'; F.ME.saveSet(); F.APP.look(); });
   await shot('start');
   await page.fill('#addsubs', 'architecture, books, photography, woodworking, philosophy');
   await tap('[data-act="addsubs"]');
   await page.waitForSelector('.post');
+  await page.evaluate(() => { F.ME.multis.push({ name: 'Books', subs: ['books'] }, { name: 'Design', subs: ['architecture'] }); F.ME.saveSubs(); F.APP.drawHome(true); });
+  await page.waitForTimeout(200);
   await shot('feed-linen');
   await check(() => document.querySelectorAll('#tab-feed .post').length >= 8, 'feed shows posts');
   // Mute filters reach the feed
@@ -85,9 +88,31 @@ let errors = [], n = 0;
   await tap('[data-id="phil1"] h3');
   await page.waitForSelector('.thread .full');
   await tap('.linkcard [data-act="reader"]');
-  await page.waitForSelector('.rd h1');
-  await check(() => !/alert\(1\)|Subscribe to our newsletter/.test(document.querySelector('.rd').innerHTML), 'reader drops scripts and sidebars');
+  await page.waitForSelector('.rc .rcard[data-b]');
+  await check(() => !/alert\(1\)|Subscribe to our newsletter/.test(document.querySelector('.rc').innerHTML), 'reader drops scripts and sidebars');
+  await check(() => document.querySelectorAll('.rc .rcard[data-b]').length >= 8, 'reader: one card per paragraph');
+  // Underline words and add a margin note: select, tap Margin note, write, keep.
+  await page.evaluate(() => {
+    const md = document.querySelector('.rcard[data-b="0"] .md'), tw = document.createTreeWalker(md, NodeFilter.SHOW_TEXT); let n, t;
+    while ((n = tw.nextNode())) if (n.nodeValue.includes('unhurried attention')) t = n;
+    const i = t.nodeValue.indexOf('unhurried attention'), r = document.createRange(); r.setStart(t, i); r.setEnd(t, i + 19);
+    const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+  });
+  await page.waitForTimeout(200);
+  await check(() => !document.querySelector('.markbar').classList.contains('hidden'), 'selecting words shows Underline');
+  await tap('[data-act="marknote"]');
+  await page.fill('#marktext', 'core thesis on deep attention');
+  await tap('[data-act="marksave"]');
+  await page.waitForTimeout(300);
+  await check(() => document.querySelector('.rcard[data-b="0"] .hl') && document.querySelector('.rcard[data-b="0"] .hl').textContent === 'unhurried attention', 'underline drawn on the words');
+  await check(() => /core thesis/.test(document.querySelector('.margin').textContent) && F.ME.isSaved('phil1'), 'margin note kept, post saved');
+  await check(() => /Saved Thread/.test(document.querySelector('.reader .tbar').textContent), 'title says Saved Thread');
   await shot('reader');
+  await page.evaluate(() => { F.ME.set.theme = 'ink'; F.ME.saveSet(); F.APP.look(); });
+  await page.waitForTimeout(150);
+  await shot('reader-ink');
+  await page.evaluate(() => { F.ME.set.theme = 'linen'; F.ME.saveSet(); F.APP.look(); });
+  await check(() => JSON.stringify(F.ME.backup()).includes('core thesis'), 'margin notes go into the backup');
   await page.evaluate(() => F.APP.back()); await page.evaluate(() => F.APP.back()); await page.waitForTimeout(400);
   // A self post with a spoiler and links
   await tap('[data-id="book1"] h3');
@@ -190,10 +215,17 @@ let errors = [], n = 0;
   await tap('[data-id="photo1"] h3'); await page.waitForSelector('.gal');
   await check(() => document.querySelectorAll('.gal figure').length === 2, 'normal page: gallery');
   await page.evaluate(() => F.APP.back()); await page.waitForTimeout(300);
+  // Reddit's combined page comes back as someone else's feed: only your communities may show.
+  await page.evaluate(() => { localStorage.setItem('fakeforeign', '1'); F.NET.clearSnaps(); F.NET.forgetAll(); });
+  await page.reload(); await page.waitForSelector('#tab-feed .post');
+  await page.waitForTimeout(600);
+  await check(() => { const subs = [...document.querySelectorAll('#tab-feed .post .pc-top [data-sub]')].map(x => x.getAttribute('data-sub').toLowerCase()); return subs.length >= 5 && subs.every(s => ['architecture', 'books', 'photography', 'woodworking', 'philosophy'].includes(s)); }, 'only your communities in the feed');
+  await shot('only-mine');
+  await page.evaluate(() => { localStorage.removeItem('fakeforeign'); FAKE.foreign = false; F.APP.splitUntil = 0; });
   await page.evaluate(() => { localStorage.removeItem('fakehtml'); FAKE.htmlOnly = false; F.APP.rssUntil = 0; F.APP.mode = 'json'; F.NET.forgetAll(); });
   // Reload: everything kept
   await page.reload(); await page.waitForSelector('.post');
-  await check(() => F.ME.subs.length === 5 && F.ME.saved.length === 1, 'kept after reopening');
+  await check(() => F.ME.subs.length === 5 && F.ME.saved.length === 2, 'kept after reopening');
   await browser.close(); server.close();
   if (errors.length) { console.log('PROBLEMS:\n' + errors.join('\n')); process.exit(1); }
   console.log('Shots: ' + n + ' pictures in tests/shots, no page errors');

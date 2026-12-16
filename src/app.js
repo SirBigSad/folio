@@ -63,7 +63,10 @@
     if (fd.src.type !== 'user' && !subs.length && !(signed && fd.src.type === 'curated')) { fd.needSubs = true; fd.done = true; onDone && onDone(); return; }
     fd.needSubs = false;
     fd.digest = isDigest(fd);
-    if (!more) { fd.posts = []; fd.after = null; fd.done = false; fd.seen = {}; fd.muted = 0; fd.err = ''; fd.offline = 0; fd.pages = 0; }
+    if (!more) { fd.posts = []; fd.after = null; fd.done = false; fd.seen = {}; fd.muted = 0; fd.err = ''; fd.offline = 0; fd.pages = 0; fd.foreign = 0; if (!fd.keepSplit) fd.split = null; }
+    if (!more && !fd.split && !signed && A.mode === 'html' && Date.now() < (A.splitUntil || 0) && fd.src.type !== 'user' && subs.length > 1) {
+      fd.split = subs.map(function (x) { return { sub: x, next: null, done: false }; }); fd.splitAt = 0;
+    }
     fd.loading = true; fd.err = '';
     var gen = ++fd.gen;
     var path, query;
@@ -71,6 +74,66 @@
     else { var fp = R.feedPath(subs, fd.sort, fd.t); path = fp.path; query = fp.query; }
     query.limit = fd.digest ? Math.min(100, ME.set.digestN + 10) : 25;
     if (fd.after && fd.after !== 'page') query.after = fd.after;
+    // Only the communities you chose: a post from anywhere else never reaches the screen.
+    var mine = {};
+    subs.forEach(function (x) { mine[x.toLowerCase()] = 1; });
+    var guard = fd.src.type !== 'user' && subs.length > 0;
+    var keep = function (L, got) {
+      var kept = 0, foreign = 0;
+      L.posts.forEach(function (p) {
+        if (guard && !mine[String(p.sub).toLowerCase()]) { foreign++; return; }
+        if (fd.seen[p.id]) return;
+        fd.seen[p.id] = 1;
+        if (ME.muted(p)) { fd.muted++; return; }
+        if (ME.set.hideRead && ME.readSet[p.id] && fd.src.type !== 'user') return;
+        fd.posts.push(p); kept++;
+      });
+      fd.foreign = (fd.foreign || 0) + foreign;
+      return { kept: kept, foreign: foreign };
+    };
+    var finish = function () {
+      fd.pages = (fd.pages || 0) + 1;
+      fd.loading = false;
+      if (fd.digest) {
+        if (fd.posts.length >= ME.set.digestN || !fd.after || fd.pages >= 6) { fd.posts = fd.posts.slice(0, ME.set.digestN); fd.done = true; }
+        else { onDone && onDone(); return A.load(fd, true, onDone); }
+      } else if (!fd.after) fd.done = true;
+      onDone && onDone();
+    };
+    var fail = function (err) {
+      if (gen !== fd.gen) return;
+      fd.loading = false; fd.err = (err.message || 'Could not load.') + (err.detail ? ' Reddit said: "' + err.detail + '"' : '');
+      onDone && onDone();
+    };
+    // Reddit's normal page for several communities together can come back as some other feed. Then Folio reads
+    // each of your communities on its own page, four at a time, and mixes them, round by round.
+    if (fd.split) {
+      var q = fd.split.filter(function (x) { return !x.done; });
+      var take = [];
+      for (var k = 0; k < q.length && take.length < 4; k++) take.push(q[(fd.splitAt + k) % q.length]);
+      fd.splitAt = (fd.splitAt || 0) + take.length;
+      Promise.all(take.map(function (x) {
+        var fp1 = R.feedPath([x.sub], fd.sort, fd.t);
+        return A.getList(fp1.path, fp1.query, { ttl: NET.TTL.feed, next: x.next }).then(function (got) {
+          var L = A.listOf(got);
+          x.next = got.html ? L.next || null : null;
+          if (!got.html && L.after) { x.next = null; }
+          if (!x.next) x.done = true;
+          return L.posts;
+        }, function (err) { x.done = true; x.err = err; return []; });
+      })).then(function (lists) {
+        if (gen !== fd.gen) return;
+        var mixed = [], most = Math.max.apply(null, [0].concat(lists.map(function (l) { return l.length; })));
+        for (var i = 0; i < most; i++) lists.forEach(function (l) { if (l[i]) mixed.push(l[i]); });
+        keep({ posts: mixed });
+        fd.rss = false; fd.how = 'html';
+        fd.after = fd.split.some(function (x) { return !x.done; }) ? 'page' : null;
+        if (!mixed.length && !fd.posts.length) { var e1 = take.filter(function (x) { return x.err; })[0]; if (e1) return fail(e1.err); }
+        finish();
+      });
+      onDone && onDone();
+      return;
+    }
     F.AUTH.ensure().then(function () {
       return A.getList(path, query, { ttl: NET.TTL.feed, next: more ? fd.next : null });
     }).then(function (got) {
@@ -79,27 +142,18 @@
       fd.rss = !!got.rss; fd.how = got.html ? 'html' : got.rss ? 'rss' : 'json';
       fd.next = L.next || null;
       if (got.html) L.after = L.next ? 'page' : null;
-      L.posts.forEach(function (p) {
-        if (fd.seen[p.id]) return;
-        fd.seen[p.id] = 1;
-        if (ME.muted(p)) { fd.muted++; return; }
-        if (ME.set.hideRead && ME.readSet[p.id] && fd.src.type !== 'user') return;
-        fd.posts.push(p);
-      });
+      var n = keep(L, got);
+      // Mostly other communities on a page meant to be yours: switch to one page per community.
+      if (guard && subs.length > 1 && n.foreign > n.kept && !fd.split) {
+        fd.split = subs.map(function (x) { return { sub: x, next: null, done: false }; });
+        fd.splitAt = 0; fd.loading = false; fd.after = 'page'; fd.done = false;
+        A.splitUntil = Date.now() + 30 * 60000;
+        return A.load(fd, true, onDone);
+      }
       fd.after = L.after;
-      fd.pages = (fd.pages || 0) + 1;
       if (r.offline) { fd.offline = r.at; fd.why = r.why; }
-      fd.loading = false;
-      if (fd.digest) {
-        if (fd.posts.length >= ME.set.digestN || !fd.after || fd.pages >= 4) { fd.posts = fd.posts.slice(0, ME.set.digestN); fd.done = true; }
-        else { onDone && onDone(); return A.load(fd, true, onDone); }
-      } else if (!fd.after) fd.done = true;
-      onDone && onDone();
-    }).catch(function (err) {
-      if (gen !== fd.gen) return;
-      fd.loading = false; fd.err = (err.message || 'Could not load.') + (err.detail ? ' Reddit said: "' + err.detail + '"' : '');
-      onDone && onDone();
-    });
+      finish();
+    }).catch(fail);
     onDone && onDone();
   };
 
@@ -354,9 +408,19 @@
 
   // Reader mode for a link post.
   A.openReader = function (p) {
-    var rd = { url: p.url, loading: true, art: null, id: p.id };
+    var rd = { url: p.isSelf ? '' : p.url, loading: true, art: null, id: p.id, post: p };
     var it = pushPage('reader', rd, U.readerPage(rd));
-    it.redraw = function () { it.el.innerHTML = U.readerPage(rd); wireReader(it); };
+    it.redraw = function () {
+      var sc = $('.scroll', it.el), y = sc ? sc.scrollTop : 0;
+      it.el.innerHTML = U.readerPage(rd); wireReader(it);
+      sc = $('.scroll', it.el); if (sc) sc.scrollTop = y;
+    };
+    // A text post reads from its own words: nothing to fetch.
+    if (p.isSelf) {
+      var words = (p.selfHtml || '').replace(/<[^>]+>/g, ' ').split(/\s+/).filter(Boolean).length;
+      rd.art = { ok: true, title: p.title, site: 'r/' + p.sub, byline: '', mins: Math.max(1, Math.round(words / 230)), html: F.RD.md(p.selfHtml || '') };
+      rd.loading = false; it.redraw(); return;
+    }
     var kept = F.ST.getJ('article-' + p.id, null);
     if (kept && kept.ok) { rd.art = kept; rd.loading = false; it.redraw(); return; }
     fetchArticle(p.url).then(function (art) {
@@ -378,10 +442,54 @@
       var max = sc.scrollHeight - sc.clientHeight, f = max > 0 ? Math.min(1, sc.scrollTop / max) : 1;
       bar.style.width = (f * 100).toFixed(1) + '%';
       var a = it.s.art;
-      pct.textContent = a && a.ok ? (f > 0.98 ? 'Done' : Math.max(1, Math.round(a.mins * (1 - f))) + ' min left') : '';
+      if (pct) pct.textContent = a && a.ok ? (f > 0.98 ? 'Done' : Math.max(1, Math.round(a.mins * (1 - f))) + ' min left') : '';
     };
     sc.addEventListener('scroll', upd, { passive: true });
     upd();
+    underline(it);
+  }
+  // Puts each underline back on the words it was made on (they may cross links or bold words).
+  function underline(it) {
+    var p = it.s.post;
+    if (!p) return;
+    ME.marksOf(p.id).forEach(function (m, k) {
+      var card = $('.rcard[data-b="' + m.b + '"] .md', it.el);
+      if (!card || !m.q) return;
+      var nodes = [], tw = document.createTreeWalker(card, NodeFilter.SHOW_TEXT), n, all = '';
+      while ((n = tw.nextNode())) { nodes.push([n, all.length]); all += n.nodeValue; }
+      var at = all.indexOf(m.q);
+      if (at < 0) return;
+      var end = at + m.q.length;
+      nodes.forEach(function (x) {
+        var node = x[0], st = x[1], en = st + node.nodeValue.length;
+        if (en <= at || st >= end) return;
+        var a = Math.max(0, at - st), b = Math.min(node.nodeValue.length, end - st);
+        var mid = node.splitText(a); mid.splitText(b - a);
+        var u = document.createElement('span'); u.className = 'hl'; u.setAttribute('data-act', 'mark'); u.setAttribute('data-k', k);
+        mid.parentNode.insertBefore(u, mid); u.appendChild(mid);
+      });
+    });
+  }
+  // Selecting words in Reader mode shows Underline and Margin note.
+  var picked = null;
+  document.addEventListener('selectionchange', function () {
+    var t = top(); if (!t || t.kind !== 'reader') return;
+    var bar = $('.markbar', t.el); if (!bar) return;
+    var sel = window.getSelection(), q = sel && !sel.isCollapsed ? sel.toString().trim() : '';
+    var card = q && sel.anchorNode ? (sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentNode).closest('.rcard[data-b]') : null;
+    if (q && card && t.s.post) { picked = { b: +card.getAttribute('data-b'), q: q.slice(0, 400) }; bar.classList.remove('hidden'); }
+    else if (!q) setTimeout(function () { if (!window.getSelection().toString().trim()) { bar.classList.add('hidden'); } }, 400);
+  });
+  function addMark(withNote) {
+    var t = top(); if (!t || !picked || !t.s.post) return;
+    var p = t.s.post, pk = picked;
+    picked = null;
+    if (!ME.isSaved(p.id)) { ME.save(p); F.AUTH.saveRemote(p, true); }
+    if (window.getSelection) window.getSelection().removeAllRanges();
+    if (withNote) { A.openSheet(U.markSheet(p, -1, pk.q)); A.pendingMark = pk; setTimeout(function () { var x = $('#marktext'); if (x) x.focus(); }, 350); return; }
+    ME.addMark(p.id, pk.b, pk.q, '');
+    NAT.haptic('confirm');
+    t.redraw();
   }
 
   // ---------- sheets ----------
@@ -772,6 +880,15 @@
       setTimeout(function () { var t = $('#notetext'); if (t) t.focus(); }, 350);
     },
     notesave: function (el) { ME.setNote(el.getAttribute('data-id'), $('#notetext').value); A.closeSheet(); NAT.haptic('confirm'); A.toast('Note kept'); refresh(); },
+    markadd: function () { addMark(false); },
+    marknote: function () { addMark(true); },
+    mark: function (el) { var t = top(); if (!t || !t.s.post) return; A.pendingMark = null; A.openSheet(U.markSheet(t.s.post, +el.getAttribute('data-k'))); },
+    marksave: function (el) {
+      var t = top(), k = +el.getAttribute('data-k'), n = $('#marktext').value.trim(); if (!t || !t.s.post) return;
+      if (k < 0 && A.pendingMark) ME.addMark(t.s.post.id, A.pendingMark.b, A.pendingMark.q, n); else ME.setMark(t.s.post.id, k, n);
+      A.pendingMark = null; A.closeSheet(); NAT.haptic('confirm'); t.redraw();
+    },
+    markdel: function (el) { var t = top(); if (!t || !t.s.post) return; ME.delMark(t.s.post.id, +el.getAttribute('data-k')); A.closeSheet(); t.redraw(); },
     notedel: function (el) { ME.setNote(el.getAttribute('data-id'), ''); A.closeSheet(); refresh(); },
     reader: function (el) { var p = postOf(el); if (sheetOn) A.closeSheet(); if (p) A.openReader(p); },
     web: function (el) { if (sheetOn) A.closeSheet(); NAT.open(el.getAttribute('data-url')); },

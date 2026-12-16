@@ -32,7 +32,9 @@
     trash: '<path d="M5 7h14M10 7V5h4v2m-7 0 1 13h8l1-13"/>',
     eyeoff: '<path d="M3 3l18 18M10.6 6.1A9.8 9.8 0 0 1 12 6c5 0 9 6 9 6a16 16 0 0 1-2.6 3.2M6.6 7.6C4.3 9.2 3 12 3 12s4 6 9 6a8.6 8.6 0 0 0 4-1"/>',
     stack: '<path d="m12 4 8.5 4.5L12 13 3.5 8.5z"/><path d="m3.5 12.5 8.5 4.5 8.5-4.5"/>',
-    text: '<path d="M4 18 9 6l5 12M5.8 14h6.4M15 18l3-7.5L21 18m-5-2h4"/>'
+    text: '<path d="M4 18 9 6l5 12M5.8 14h6.4M15 18l3-7.5L21 18m-5-2h4"/>',
+    star: '<path d="m12 3.2 2.6 5.6 6.1.7-4.5 4.2 1.2 6-5.4-3-5.4 3 1.2-6-4.5-4.2 6.1-.7z"/>',
+    arrow: '<path d="M25 26C20 22 14 17 9 8"/><path d="M5 13 9 7.5l6 2"/>'
   };
   U.icon = function (n, cls) { return '<svg class="i ' + (cls || '') + '" viewBox="0 0 24 24" aria-hidden="true">' + (P[n] || '') + '</svg>'; };
   var I = U.icon;
@@ -60,7 +62,9 @@
     var ex = p.excerpt && (p.kind === 'self' || !th) ? '<p class="ex">' + e(p.excerpt) + '</p>' : '';
     var meta = 'u/' + e(p.author) + ' • ' + R.ago(p.created) + (p.kind === 'link' && p.domain ? ' • ' + e(p.domain) : '');
     var note = opts.note && opts.note.note ? '<div class="note">' + e(opts.note.note.slice(0, 240)) + '</div>' : '';
-    var chips = p.score == null ? '' : '<span class="pill sm mint">' + R.num(p.score) + ' upvotes</span><span class="pill sm butter">' + R.num(p.comments) + ' comments</span>';
+    // As in the mockup: upvotes in mint (sky when the community's own colour is mint), comments in butter.
+    var hue = R.hue(p.sub);
+    var chips = p.score == null ? '' : '<span class="pill sm ' + (hue === 'mint' ? 'sky' : 'mint') + '">' + R.num(p.score) + ' upvotes</span><span class="pill sm ' + (hue === 'butter' ? 'lav' : 'butter') + '">' + R.num(p.comments) + ' comments</span>';
     if (saved) chips += '<span class="pill sm mint">' + I('mark', 'sm fill') + 'Saved</span>';
     if (opts.note) {
       chips += opts.note.offline ? '<span class="pill sm mint">' + I('cloud', 'sm') + 'Offline</span>' : '';
@@ -77,15 +81,17 @@
     h += '<button class="pill coral' + (s.type === 'curated' ? ' on' : '') + '" data-act="src" data-src="curated">Curated</button>';
     h += '<button class="pill butter' + (s.type === 'saved' ? ' on' : '') + '" data-act="src" data-src="saved">Saved</button>';
     h += '<span class="sep"></span>';
-    var sorts = [['hot', 'Hot', 'mint'], ['new', 'New', 'sky'], ['top', 'Top', 'lav'], ['rising', 'Rising', 'butter']];
-    sorts.forEach(function (x) {
+    // Hot and New, then your multis (as in the mockup), then the other sorts.
+    function sortPill(x) {
       var label = x[1] + (x[0] === 'top' && fd.sort === 'top' ? ' · ' + (R.TOPS.filter(function (t) { return t[0] === fd.t; })[0] || ['', 'Today'])[1] : '');
-      h += '<button class="pill ' + x[2] + (fd.sort === x[0] ? ' on' : '') + (s.type === 'saved' ? ' dim' : '') + '" data-act="sort" data-sort="' + x[0] + '">' + label + '</button>';
-    });
-    if (ME.multis.length) h += '<span class="sep"></span>';
+      return '<button class="pill ' + x[2] + (fd.sort === x[0] ? ' on' : '') + (s.type === 'saved' ? ' dim' : '') + '" data-act="sort" data-sort="' + x[0] + '">' + label + '</button>';
+    }
+    h += sortPill(['hot', 'Hot', 'mint']) + sortPill(['new', 'New', 'sky']);
+    var mhues = ['lav', 'coral', 'butter', 'sky', 'mint'];
     ME.multis.forEach(function (m, i) {
-      h += '<button class="pill ' + R.hue(m.name) + (s.type === 'multi' && s.name === m.name ? ' on' : '') + '" data-act="src" data-src="multi" data-i="' + i + '">' + e(m.name) + '</button>';
+      h += '<button class="pill ' + mhues[i % mhues.length] + (s.type === 'multi' && s.name === m.name ? ' on' : '') + '" data-act="src" data-src="multi" data-i="' + i + '">' + e(m.name) + '</button>';
     });
+    h += sortPill(['top', 'Top', 'lav']) + sortPill(['rising', 'Rising', 'butter']);
     h += '<button class="pill add" data-act="feeds" aria-label="Your feeds">' + I('plus', 'sm') + '</button>';
     return h;
   };
@@ -94,7 +100,6 @@
     var h = '';
     if (fd.offline) h += '<div class="banner mint">' + I('cloud') + '<span>Offline copy from ' + R.ago(fd.offline / 1000) + ' ago. ' + e(fd.why || '') + '</span></div>';
     if (fd.rss) h += '<div class="banner sky">' + I('globe') + '<span>Reddit is not letting guests use its normal pages right now, so Folio is reading its public RSS feeds. Votes and comment counts are hidden.</span></div>';
-    if (fd.digest) h += '<div class="banner butter">' + I('stack') + '<span><b>Calm Digest</b> · ' + fd.posts.length + ' of ' + ME.set.digestN + ' posts</span></div>';
     if (fd.src.type === 'saved' && !fd.posts.length) return h + '<div class="empty">' + I('mark') + '<h2>Nothing saved yet</h2><p>Tap the bookmark on any post to keep it here, with comments, for offline reading.</p></div>';
     if (!fd.posts.length && fd.loading) return h + '<div class="list"><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>';
     if (!fd.posts.length && fd.err && F.APP.needsYou) return h + '<div class="empty">' + I('globe') + '<h2>Reddit wants a quick check</h2><p>Reddit only lets real browsers read without an account. Folio opens Reddit in its own little browser so Reddit can check it. Do this once; Folio remembers it.</p>' +
@@ -130,7 +135,7 @@
     return '<div class="head"><h1>Folio</h1>' +
       '<button class="cbtn" data-act="tab" data-tab="search" aria-label="Search">' + I('search') + '</button>' +
       '<button class="cbtn" data-act="tab" data-tab="settings" data-to="account" aria-label="Account">' + (u ? '<b style="font-size:15px">' + e(u[0].toUpperCase()) + '</b>' : I('user')) + '</button></div>' +
-      '<div class="pills" id="fpills">' + U.feedPills(fd) + '</div><div id="fbody">' + U.feedBody(fd) + '</div>';
+      '<div class="pills ruled" id="fpills">' + U.feedPills(fd) + '</div><div id="fbody">' + U.feedBody(fd) + '</div>';
   };
 
   // ---------- a community or person (a pushed page) ----------
@@ -173,11 +178,13 @@
     if (!p) return '<div class="tbar"><button class="back" data-act="back">' + I('back') + '<span>Loading…</span></button></div><div class="scroll"><div class="spin"></div></div>';
     U.keep(p);
     var saved = ME.isSaved(p.id);
+    // Post, Images, Comments, the sort, Reader, and the post's flair: plain outlined pills, as in the mockup.
     var seg = '<button class="pill coral on" data-act="seg" data-to="post">Post</button>';
-    if (p.kind === 'gallery') seg += '<button class="pill ghost" data-act="view" data-id="' + p.id + '" data-i="0">' + I('images', 'sm') + 'Images ' + p.images.length + '</button>';
-    seg += '<button class="pill ghost" data-act="seg" data-to="comments">' + I('chat', 'sm') + 'Comments</button>';
-    if (R.isArticle(p)) seg += '<button class="pill ghost" data-act="reader" data-id="' + p.id + '">' + I('book', 'sm') + 'Reader</button>';
-    seg += '<button class="pill ghost" data-act="csort">' + I('sort', 'sm') + (R.CSORTS.filter(function (c) { return c[0] === th.sort; })[0] || ['', 'Best'])[1] + '</button>';
+    if ((p.kind === 'gallery' || p.kind === 'image') && p.images.length) seg += '<button class="pill line" data-act="view" data-id="' + p.id + '" data-i="0">Images</button>';
+    seg += '<button class="pill line" data-act="seg" data-to="comments">Comments</button>';
+    seg += '<button class="pill line" data-act="csort">' + (R.CSORTS.filter(function (c) { return c[0] === th.sort; })[0] || ['', 'Best'])[1] + '</button>';
+    if (R.isArticle(p) || (p.isSelf && p.selfHtml)) seg += '<button class="pill line" data-act="reader" data-id="' + p.id + '">Reader</button>';
+    if (p.flair) seg += '<button class="pill line" data-act="sub" data-sub="' + e(p.sub) + '">' + e(p.flair.slice(0, 30)) + '</button>';
     var link = '';
     if (p.kind === 'link' && !p.isSelf) {
       link = '<div class="linkcard">' + (p.thumb ? '<img src="' + e(p.thumb.url) + '" style="width:56px;height:56px;border-radius:16px;object-fit:cover" alt="">' : '<div class="cbtn">' + I('globe') + '</div>') +
@@ -185,16 +192,14 @@
         (R.isArticle(p) ? '<button class="pill sm sky" data-act="reader" data-id="' + p.id + '">' + I('book', 'sm') + 'Reader mode</button>' : '') +
         '<button class="pill sm ghost" data-act="web" data-url="' + e(p.url) + '">' + I('globe', 'sm') + 'Open</button></div></div></div>';
     }
-    var body = p.selfHtml ? '<div class="md" style="margin-top:12px">' + F.RD.md(p.selfHtml) + '</div>' : '';
+    var body = p.selfHtml ? '<div class="md">' + F.RD.md(p.selfHtml) + '</div>' : '';
     var rssNote = th.rss ? '<div class="banner sky" style="margin:12px 16px 0">' + I('globe') + '<span>Read through Reddit\'s RSS feed: comments come as one plain list, without replies nested under each other.</span></div>' : '';
     var off = th.offline ? '<div class="banner mint" style="margin:12px 16px 0">' + I('cloud') + '<span>Offline copy from ' + R.ago(th.offline / 1000) + ' ago</span></div>' : '';
     var full = '<article class="card full" id="t-post"><div class="top"><span class="pill sm ' + R.hue(p.sub) + '" data-act="sub" data-sub="' + e(p.sub) + '">r/' + e(p.sub) + '</span>' +
-      (p.flair ? '<span class="pill sm ghost">' + e(p.flair) + '</span>' : '') +
-      '<span class="who" data-act="user" data-user="' + e(p.author) + '">u/' + e(p.author) + ' <span class="pill xs butter">OP</span></span></div>' +
-      '<h2>' + e(p.title) + '</h2><div class="meta">' + R.ago(p.created) + ' ago' + (p.xpost ? ' · crossposted from r/' + e(p.xpost) : '') + '</div>' +
+      '<span class="who" data-act="user" data-user="' + e(p.author) + '"><span style="overflow:hidden;text-overflow:ellipsis">u/' + e(p.author) + '</span><span class="pill xs butter">OP</span></span></div>' +
+      '<h2>' + e(p.title) + '</h2><div class="meta">' + (p.xpost ? 'Crossposted from r/' + e(p.xpost) : '') + '</div>' +
       U.media(p, true) + body + link +
-      '<div class="chips">' + (p.score == null ? '' : '<span class="pill sm mint">' + I('up', 'sm') + R.num(p.score) + '</span><span class="pill sm butter">' + I('chat', 'sm') + R.num(p.comments) + '</span>') +
-      (saved ? '<button class="pill sm mint" data-act="note" data-id="' + p.id + '">' + I('note', 'sm') + (ME.savedOf(p.id).note ? 'Your note' : 'Add a note') + '</button>' : '') + '</div></article>';
+      '<div class="chips">' + (saved && !ME.savedOf(p.id).note ? '<button class="pill sm butter" data-act="note" data-id="' + p.id + '">' + I('note', 'sm') + 'Add a note</button>' : '') + '</div></article>';
     var note = saved && ME.savedOf(p.id).note ? '<div class="card" style="margin:12px 16px 0;background:var(--butter);color:#2b2200" data-act="note" data-id="' + p.id + '"><div class="small" style="color:inherit;opacity:.7;font-weight:700">YOUR NOTE</div><div style="white-space:pre-wrap">' + e(ME.savedOf(p.id).note) + '</div></div>' : '';
     var cms = th.comments ? U.comments(th.comments, p) : '<div class="spin"></div>';
     if (th.cerr && !th.comments) cms = '<div class="end"><p>' + e(th.cerr) + '</p><button class="btn soft" data-act="reloadthread">Try again</button></div>';
@@ -207,7 +212,7 @@
       '<div class="chead" id="t-comments"><h3>Comments (' + R.num(count) + ')</h3></div>' +
       '<div class="comments">' + cms + '</div>' + (th.comments && th.comments.length ? '<div class="end"><p>End of comments</p></div>' : '') + '</div>' +
       '<div class="jump"><button class="pill op" data-act="jumpop" aria-label="Jump between the poster\'s replies">OP</button>' +
-      '<button class="pill butter on" data-act="jump" data-hold="jumpup">Next thread ' + I('down', 'sm') + '</button></div>';
+      '<button class="pill butter on" data-act="jump" data-hold="jumpup">Next Thread ' + I('down', 'sm') + '</button></div>';
   };
 
   U.comments = function (list, p) {
@@ -223,7 +228,7 @@
     var n = R.countTree(c.replies);
     var head = '<b data-act="user" data-user="' + e(c.author) + '">u/' + e(c.author) + '</b>' +
       (c.op ? '<span class="pill xs butter">OP</span>' : '') + (c.mod ? '<span class="pill xs mint">MOD</span>' : '') + (c.pinned ? '<span class="pill xs sky">Pinned</span>' : '') +
-      '<span>• ' + R.ago(c.created) + '</span>' + (c.hidden ? '' : '<span>• ' + R.num(c.score) + ' pts</span>') +
+      '<span>• ' + R.ago(c.created) + '</span>' +
       '<span class="fc pill xs lav">+' + n + '</span>';
     return '<div class="cm d' + Math.min(c.depth, 9) + (c.depth === 0 ? ' root' : '') + '" id="c-' + c.id + '" data-cid="' + c.id + '">' +
       '<div class="cb' + (c.op ? ' op' : '') + '" data-swipe="fold" data-hover="cm:' + c.id + '"><div class="ch" data-act="fold">' + head + '</div>' +
@@ -233,18 +238,43 @@
 
   // ---------- Reader mode ----------
   U.readerPage = function (rd) {
-    var a = rd.art;
+    var a = rd.art, p = rd.post || U.posts[rd.id] || null, saved = !!(p && ME.isSaved(p.id));
     var body;
     if (rd.loading) body = '<div class="spin"></div><p class="small" style="text-align:center">Fetching the article…</p>';
     else if (!a || !a.ok) body = '<div class="empty"><h2>No Reader view</h2><p>' + e((a && a.why) || rd.err || 'Folio could not read that page.') + '</p><button class="btn main" data-act="web" data-url="' + e(rd.url) + '">Open the page</button></div>';
-    else body = '<div class="site">' + e(a.site) + ' · ' + a.mins + ' min read</div><h1>' + e(a.title) + '</h1>' + (a.byline ? '<div class="by">' + e(a.byline) + '</div>' : '') +
-      (a.lead ? '<img class="lead" src="' + e(a.lead) + '" alt="">' : '') + '<div class="md">' + a.html + '</div>' +
-      '<div class="end"><button class="pill ghost" data-act="web" data-url="' + e(rd.url) + '">' + I('globe', 'sm') + 'Open the original</button></div>';
-    return '<div class="tbar"><button class="back" data-act="back">' + I('back') + '<span>Reader · ' + e(R.domainOf(rd.url)) + '</span></button>' +
-      '<button class="cbtn" data-act="looks" aria-label="Text and theme">' + I('text') + '</button>' +
-      '<button class="cbtn" data-act="web" data-url="' + e(rd.url) + '" aria-label="Open in browser">' + I('globe') + '</button></div>' +
-      '<div class="scroll" data-prog="1"><div class="rd">' + body + '</div></div>' +
-      '<div class="rprog"><div class="bar"><i></i></div><span>0%</span></div>';
+    else {
+      // The title card, then one card per block; underlined words and margin notes as you left them.
+      var marks = p ? ME.marksOf(p.id) : [];
+      var title = p ? 'r/' + e(p.sub) + ' • ' + e(p.title) : e(a.title);
+      body = '<div class="rcard ttl"><b>' + title + '</b>' + (p ? '<span class="pill sm sky" data-act="user" data-user="' + e(p.author) + '">u/' + e(p.author) + '</span>' : '') + '</div>';
+      if (a.lead) body += '<div class="rcard lead"><img src="' + e(a.lead) + '" alt=""></div>';
+      F.RD.blocks(a.html).forEach(function (h, i) {
+        var mine = [];
+        marks.forEach(function (m, k) { if (m.b === i) mine.push(k); });
+        body += '<div class="rcard" data-b="' + i + '">' + (mine.length ? '<span class="rstar">' + I('star') + '</span>' : '') + '<div class="md">' + h + '</div></div>';
+        mine.forEach(function (k) {
+          if (marks[k].n) body += '<div class="margin" data-act="mark" data-k="' + k + '"><span class="arrow">' + '<svg viewBox="0 0 30 30">' + P.arrow + '</svg></span><span class="st"><svg viewBox="0 0 24 24">' + P.star + '</svg></span><span>' + e(marks[k].n) + '</span></div>';
+        });
+      });
+      body += '<p class="small" style="text-align:center">' + e([a.site, a.byline, a.mins + ' min read'].filter(Boolean).join(' · ')) + '<br>Select words to underline them and add a margin note.</p>' +
+        '<div class="rend"><button class="pill line" data-act="looks">' + I('text', 'sm') + 'Text</button>' + (rd.url ? '<button class="pill line" data-act="web" data-url="' + e(rd.url) + '">' + I('globe', 'sm') + 'Open the original</button>' : '') + '</div>';
+    }
+    var pills = p ? '<span class="pill coral on" data-act="sub" data-sub="' + e(p.sub) + '">r/' + e(p.sub) + '</span>' +
+      (p.flair ? '<span class="pill mint">' + e(p.flair.slice(0, 30)) + '</span>' : '') + (saved ? '<span class="pill sky">Saved</span>' : '') : '';
+    var head = saved ? 'Saved Thread • Reader' : 'Reader • ' + (p && p.isSelf ? 'r/' + p.sub : R.domainOf(rd.url));
+    return '<div class="tbar"><button class="back plain" data-act="back" aria-label="Back">' + '<span>' + e(head) + '</span></button>' +
+      (p ? '<button class="cbtn" data-act="save" data-id="' + p.id + '" aria-label="Save">' + I('mark', saved ? 'fill' : '') + '</button>' : '') + '</div>' +
+      (pills ? '<div class="pills ruled">' + pills + '</div>' : '') +
+      '<div class="scroll" data-prog="1"><div class="rc">' + body + '</div></div>' +
+      '<div class="rprog"><div class="bar"><i></i></div></div>' +
+      '<div class="markbar hidden"><button class="pill butter on" data-act="markadd">Underline</button><button class="pill line" data-act="marknote">' + I('note', 'sm') + 'Margin note</button></div>';
+  };
+  U.markSheet = function (p, k, q) {
+    var m = k >= 0 ? ME.marksOf(p.id)[k] : { q: q, n: '' };
+    return '<div class="grab"></div><h3>Margin note</h3><p class="small" style="margin:-6px 4px 10px">“' + e(String(m.q).slice(0, 200)) + '”</p>' +
+      '<textarea class="field" id="marktext" style="height:120px" placeholder="Write with the S Pen or the keyboard.">' + e(m.n || '') + '</textarea>' +
+      '<div class="row2" style="margin-top:12px">' + (k >= 0 ? '<button class="btn soft" data-act="markdel" data-k="' + k + '">Remove</button>' : '') +
+      '<button class="btn main" style="flex:1" data-act="marksave" data-k="' + k + '">Keep</button></div>';
   };
 
   // ---------- Saved ----------

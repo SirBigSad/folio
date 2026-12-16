@@ -25,7 +25,7 @@ No npm and no build step for the web part. Every file attaches to the global `F`
 | `src/reader.js` | `F.RD`: whitelist HTML cleaner for Reddit text, and Reader mode's article extraction |
 | `src/ui.js` | `F.UI`: every screen as HTML strings |
 | `src/app.js` | `F.APP`: tabs, pushed pages, sheets, viewer, the `ACT` map of every tap, gestures (fold swipe, long press, S Pen hover, pinch), back and predictive back |
-| `src/style.css` | The three themes (`html.linen/sepia/ink`) and the pastel pills (coral, mint, sky, butter, lav) |
+| `src/style.css` | The three themes (`html.linen/sepia/ink`; `--bg` page, `--card` lighter cards, as in the mockup) and the pastel pills (coral, mint, sky, butter, lav: light `--x`, row `--x-mid`, chosen `--x-pop`); Reader cards, underlines `.hl`, margin notes `.margin` in Caveat (`src/fonts/caveat-latin.woff2`, OFL, copied to assets by build.yml) |
 | `android/java/MainActivity.java` | WebView at `https://folio.app`, the `Native` bridge: `fetch`, `get/put/del`, `haptic`, `openUrl` (Custom Tabs), `share`, `wifi`, `online`, `bars`, `canBack`, `secretGet/secretPut` (AES-GCM, Keystore), `saveFile/openFile`, `takeOAuth`, `setUser`; edge to edge insets; `folio://oauth-callback` |
 | `tests/unit.js` | Logic tests in node (CI runs it) |
 | `tests/shots.js` | Playwright at 412x891 with `tests/fake.js` (a pretend Reddit): every screen into `tests/shots/`, fails on page errors |
@@ -43,6 +43,10 @@ Java and manifest changes can only be compiled in CI. The keystore `android/rele
 ## Reddit access
 
 Guest mode reads public `.json` pages with no account, through `RedditPipe.java`: a hidden WebView that opens reddit.com (passing Reddit's browser check) and fetches from inside it, same-origin. Reddit sent a JS check page to plain HTTP requests (build 2 on the phone). `Native.showReddit` shows that page when Reddit wants a person. Routes, tried in order by `A.getList` (app.js) and remembered for 30 minutes in `A.mode`: data (`.json`), the normal page, then RSS (`R.atom`; 404 from rss.reddit.com since December 2026) (`RD.shreddit` / `RD.shredditThread` in reader.js read the `shreddit-post` and `shreddit-comment` tags; the next page comes from the `faceplate-partial` more-posts link). RedditPipe runs one job at a time; a normal page is opened by navigation (`loadUrl`, so Reddit's check script can run and reload), watched until `shreddit-post` (or `shreddit-comment` on threads) appears, then sent without scripts and styles; an in-page `fetch` of a page got Reddit's check page instead (build 5 on the phone). On the owner's phone (build 4) the browser check passed but `.json` and `.rss` were still refused. `Native.pipeReport` gives what the hidden browser found; Check connection shows it. `tests/fake.js` serves the normal page when `localStorage.fakehtml` is set. Signing in needs the owner's own Reddit "installed app" id with redirect `folio://oauth-callback`; Reddit now asks new apps to request API access. There is no shared key and no server.
+
+Only the owner's communities: `A.load` drops any post whose community is not in the feed's list (`fd.foreign` counts them). If more came from elsewhere than from the list (Reddit's normal page for `/r/a+b+c` can be another feed), the feed switches to `fd.split`: each community's own page, four per round, mixed in turn, remembered 30 minutes in `A.splitUntil`. Test with `localStorage.fakeforeign`.
+
+Reader marks: `ME.addMark(id, block, words, note)` on the saved entry's `marks`; Reader draws one card per block (`RD.blocks`), app.js `underline()` puts the underlines back on the words.
 
 ## Not built yet (from the spec)
 

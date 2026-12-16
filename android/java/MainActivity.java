@@ -262,8 +262,8 @@ public class MainActivity extends Activity {
             if (name.contains("..")) throw new IllegalArgumentException("bad path");
             InputStream in = getAssets().open(name);
             String mime = name.endsWith(".js") ? "text/javascript" : name.endsWith(".css") ? "text/css"
-                    : name.endsWith(".html") ? "text/html" : name.endsWith(".ttf") ? "font/ttf" : "application/octet-stream";
-            return new WebResourceResponse(mime, "utf-8", in);
+                    : name.endsWith(".html") ? "text/html" : name.endsWith(".ttf") ? "font/ttf" : name.endsWith(".woff2") ? "font/woff2" : "application/octet-stream";
+            return new WebResourceResponse(mime, mime.startsWith("font/") ? null : "utf-8", in);
         } catch (Exception e) {
             WebResourceResponse res = new WebResourceResponse("text/plain", "utf-8", new ByteArrayInputStream(new byte[0]));
             res.setStatusCodeAndReasonPhrase(404, "Not found");

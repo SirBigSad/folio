@@ -34,6 +34,7 @@ jobs:
           J=$P/java/com/sirbigsad/folio
           mkdir -p $J $P/assets $P/res
           cp src/index.html src/style.css src/*.js $P/assets/
+          cp -r src/fonts $P/assets/
           sed -i "s/__BUILD__/${GITHUB_RUN_NUMBER}/" $P/assets/app.js
           # The number Android compares when updating: it only goes up. Never rewrite main's history.
           echo "VERSION_CODE=$((1000 + $(git rev-list --count HEAD)))" >> $GITHUB_ENV

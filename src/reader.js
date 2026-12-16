@@ -170,6 +170,21 @@
     return s * (1 - Math.min(0.9, links / text));
   }
 
+  // Reader mode shows a piece one block to a card: a heading goes with what follows it; lists, quotes and pictures stand alone.
+  RD.blocks = function (html) {
+    var doc = new DOMParser().parseFromString('<div id="r">' + (html || '') + '</div>', 'text/html');
+    var out = [], hold = '';
+    Array.prototype.forEach.call(doc.getElementById('r').childNodes, function (n) {
+      var h = n.nodeType === 1 ? n.outerHTML : n.nodeType === 3 && n.textContent.trim() ? '<p>' + R.esc(n.textContent.trim()) + '</p>' : '';
+      if (!h) return;
+      if (n.nodeType === 1 && /^H[1-6]$/.test(n.tagName)) { hold += h; return; }
+      if (n.nodeType === 1 && !n.textContent.trim() && !n.querySelector('img,video')) return;
+      out.push(hold + h); hold = '';
+    });
+    if (hold) out.push(hold);
+    return out;
+  };
+
   RD.extract = function (html, url) {
     var doc = new DOMParser().parseFromString(html || '', 'text/html');
     var meta = function (sel) { var m = doc.querySelector(sel); return m ? (m.getAttribute('content') || '').trim() : ''; };
