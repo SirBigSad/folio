@@ -99,12 +99,21 @@ class RedditPipe {
         sink.tell("F.APP.pipeNeedsYou && F.APP.pipeNeedsYou()");
     }
 
+    /** What the last check found, shown in Settings, Check connection. */
+    volatile String report = "";
+
+    // Asks Reddit three ways from inside reddit.com: its JSON, its RSS, and its normal page. Any one that works will do.
     private void probeSoon(long ms) {
         main.postDelayed(() -> {
             if (state == 2 || view == null) return;
-            view.evaluateJavascript("(function(){fetch('/r/books/hot.json?limit=1&raw_json=1',{credentials:'include'})"
-                    + ".then(function(r){return r.text().then(function(t){try{JSON.parse(t);FolioPipe.probe(r.status===200)}catch(e){FolioPipe.probe(false)}})})"
-                    + ".catch(function(){FolioPipe.probe(false)})})()", null);
+            view.evaluateJavascript("(function(){"
+                    + "function get(u){return fetch(u,{credentials:'include'}).then(function(r){return r.text().then(function(t){return {s:r.status,t:t}})},function(){return {s:0,t:''}})}"
+                    + "Promise.all([get('/r/books/hot.json?limit=1&raw_json=1'),get('/r/books/hot/.rss?limit=1'),get('/r/books/hot/')]).then(function(a){"
+                    + "var j=false;try{JSON.parse(a[0].t);j=a[0].s===200}catch(e){}"
+                    + "var r=a[1].s===200&&/<feed[\\s>]/.test(a[1].t.slice(0,600));"
+                    + "var h=a[2].s===200&&a[2].t.indexOf('<shreddit-post')>=0;"
+                    + "function cut(x){return x.t.replace(/<[^>]*>/g,' ').replace(/\\s+/g,' ').trim().slice(0,100)}"
+                    + "FolioPipe.probe(j||r||h,JSON.stringify({page:location.href,json:[a[0].s,j,j?'':cut(a[0])],rss:[a[1].s,r,r?'':cut(a[1])],html:[a[2].s,h,h?'':cut(a[2])]}))})})()", null);
         }, ms);
     }
 
@@ -127,7 +136,8 @@ class RedditPipe {
     private void flushFailed() {
         ArrayList<String[]> w = new ArrayList<>(waiting);
         waiting.clear();
-        for (String[] r : w) sink.deliver(r[0], "{\"status\":403,\"headers\":{},\"body\":\"Reddit is checking that Folio is a real browser. Tap Open Reddit once.\",\"pipe\":\"needs-you\"}");
+        String msg = "{\"status\":403,\"headers\":{},\"body\":\"Folio's browser could not read Reddit yet.\",\"pipe\":\"needs-you\"}";
+        for (String[] r : w) sink.deliver(r[0], msg);
     }
 
     private void run(String id, String url, String opts) {
@@ -160,7 +170,7 @@ class RedditPipe {
                 sink.deliver(id, result);
             });
         }
-        @JavascriptInterface public void probe(boolean ok) { main.post(() -> { if (ok) ready(); else notYet(); }); }
+        @JavascriptInterface public void probe(boolean ok, String what) { report = what == null ? "" : what; main.post(() -> { if (ok) ready(); else notYet(); }); }
     }
 
     // ---------- showing the page to you, when Reddit wants a person ----------
@@ -185,7 +195,7 @@ class RedditPipe {
             bar.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
             Button done = new Button(act);
             done.setText("Done");
-            done.setOnClickListener(v -> { hideOverlay(); probeSoon(100); });
+            done.setOnClickListener(v -> afterDone());
             bar.addView(done);
             overlay.addView(bar, new LinearLayout.LayoutParams(-1, -2));
             view.setAlpha(1f);
@@ -193,6 +203,8 @@ class RedditPipe {
             box.addView(overlay, new FrameLayout.LayoutParams(-1, -1));
             act.holdBack(true);
             view.loadUrl(HOME);
+            main.removeCallbacks(giveUpLater);
+            main.postDelayed(giveUpLater, 180000);
         });
     }
     private void hideOverlay() {
@@ -206,7 +218,15 @@ class RedditPipe {
         box.addView(view, 0, new FrameLayout.LayoutParams(1, 1));
     }
     boolean showing() { return overlay != null; }
-    void closeOverlay() { main.post(() -> { hideOverlay(); probeSoon(100); }); }
+    void closeOverlay() { main.post(this::afterDone); }
+    /** Done (or back): check again now, and answer within 10 seconds either way. */
+    private void afterDone() {
+        hideOverlay();
+        state = 1;
+        probeSoon(100);
+        main.removeCallbacks(giveUpLater);
+        main.postDelayed(giveUpLater, 10000);
+    }
     /** Start again (after "Try again" or Done): forget that it failed. */
-    void retry() { main.post(() -> { if (state == 3) { state = 1; step = 1; probeSoon(100); main.postDelayed(giveUpLater, 15000); } }); }
+    void retry() { main.post(() -> { if (state == 3) { state = 1; step = 1; probeSoon(100); main.removeCallbacks(giveUpLater); main.postDelayed(giveUpLater, 12000); } }); }
 }

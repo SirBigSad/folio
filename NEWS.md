@@ -1,7 +1,8 @@
-## Folio build 3: reading Reddit through Folio's own browser
+Folio build 5
 
-- Reddit now shows guests a "prove you're a real browser" page instead of posts. Folio now keeps a small hidden browser that opens Reddit once, passes that check like any phone browser, and then reads posts from inside it.
-- If Reddit wants a person (a puzzle), Folio shows "Reddit wants a quick check" with an "Open Reddit once" button. Pass the check, tap Done at the top, and the feed loads. The phone remembers it.
-- The RSS route from build 2 stays as a backup.
+- Reads Reddit's normal web pages when Reddit refuses its data and RSS formats to guests (what happened on the phone in build 4).
+- Folio tries data, then RSS, then the normal page, and remembers what works for 30 minutes.
+- Pressing Done on the Reddit check no longer hangs: Folio checks again and gives up after 10 seconds with a message.
+- Check connection now also shows what Folio's hidden browser found (data, RSS, normal page) and which route Folio is using.
 
-Not yet tried on a phone.
+Tested on a computer with a pretend Reddit only. Not yet tried on a phone.

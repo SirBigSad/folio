@@ -418,6 +418,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void showReddit() { pipe.show(); }
         @JavascriptInterface public void pipeRetry() { pipe.retry(); }
         @JavascriptInterface public String pipeState() { return String.valueOf(pipe.state); }
+        @JavascriptInterface public String pipeReport() { return pipe.report; }
         @JavascriptInterface public void canBack(boolean on) { main.post(() -> setBack(on)); }
         @JavascriptInterface public String takeOAuth() { String u = pendingOAuth; pendingOAuth = null; return u == null ? "" : u; }
         @JavascriptInterface public void setUser(String u) {

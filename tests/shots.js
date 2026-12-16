@@ -172,6 +172,25 @@ let errors = [], n = 0;
   await page.evaluate(() => { localStorage.removeItem('fakeneeds'); localStorage.removeItem('fakeblock'); FAKE.block = false; F.APP.pipeReady(); });
   await page.waitForSelector('#tab-feed .post');
   await check(() => !document.querySelector('#tab-feed .banner.sky'), 'after the check: normal reading again');
+  // Reddit refuses JSON and RSS but serves its normal page (as on the owner's phone, build 4)
+  await page.evaluate(() => { localStorage.setItem('fakehtml', '1'); F.NET.clearSnaps(); });
+  await page.reload(); await page.waitForSelector('#tab-feed .post');
+  await check(() => document.querySelectorAll('#tab-feed .post').length === 8 && !document.querySelector('#tab-feed .post h3').textContent.includes('Buy'), 'normal page: posts read, ad skipped');
+  await check(() => F.APP.mode === 'html', 'remembers the normal page works');
+  await check(() => /342 upvotes/.test(document.querySelector('[data-id="arch1"]').textContent), 'normal page: scores kept');
+  await shot('html-feed');
+  await page.locator('#tab-feed').evaluate(el => el.scrollTop = el.scrollHeight); await page.waitForTimeout(800);
+  await check(() => document.querySelector('[data-id="phil1h"]') !== null, 'normal page: next page loads');
+  await page.locator('#tab-feed').evaluate(el => el.scrollTop = 0);
+  await tap('[data-id="wood1"] h3'); await page.waitForSelector('.cm');
+  await check(() => document.querySelector('#c-c3') && document.querySelector('#c-c1 #c-c2 #c-c3') !== null, 'normal page: comment tree nested');
+  await check(() => document.querySelector('#c-c2 > .cb.op') !== null, 'normal page: OP marked');
+  await shot('html-thread');
+  await page.evaluate(() => F.APP.back()); await page.waitForTimeout(300);
+  await tap('[data-id="photo1"] h3'); await page.waitForSelector('.gal');
+  await check(() => document.querySelectorAll('.gal figure').length === 2, 'normal page: gallery');
+  await page.evaluate(() => F.APP.back()); await page.waitForTimeout(300);
+  await page.evaluate(() => { localStorage.removeItem('fakehtml'); FAKE.htmlOnly = false; F.APP.rssUntil = 0; F.APP.mode = 'json'; F.NET.forgetAll(); });
   // Reload: everything kept
   await page.reload(); await page.waitForSelector('.post');
   await check(() => F.ME.subs.length === 5 && F.ME.saved.length === 1, 'kept after reopening');

@@ -353,7 +353,7 @@
     var st = F.NET.stats;
     h += '<div class="sec"><div class="lbl">About</div><div class="card">' +
       set('Folio build ' + F.BUILD, 'A personal Reddit reader. No ads, no analytics, no accounts but yours.', '') +
-      set('Check connection', 'Asks Reddit three ways and shows what it answers', '<button class="pill sm sky" data-act="netcheck">Check</button>') +
+      set('Check connection', 'Asks Reddit each way and shows what it answers', '<button class="pill sm sky" data-act="netcheck">Check</button>') +
       (U.netcheck ? '<div style="padding:4px 14px 14px" class="small">' + U.netcheck + '</div>' : '') +
       set('This session', st.sent + ' sent · ' + st.cached + ' from memory · ' + st.notModified + ' unchanged (304) · ' + st.offline + ' offline · ' + st.backoffs + ' slow-downs', '') + '</div></div>';
     return h;

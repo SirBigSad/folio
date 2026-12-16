@@ -70,13 +70,15 @@
     if (fd.src.type === 'user') { path = '/user/' + fd.src.name + '/submitted'; query = { sort: fd.sort, t: fd.sort === 'top' ? fd.t : undefined }; }
     else { var fp = R.feedPath(subs, fd.sort, fd.t); path = fp.path; query = fp.query; }
     query.limit = fd.digest ? Math.min(100, ME.set.digestN + 10) : 25;
-    if (fd.after) query.after = fd.after;
+    if (fd.after && fd.after !== 'page') query.after = fd.after;
     F.AUTH.ensure().then(function () {
-      return A.getList(path, query, { ttl: NET.TTL.feed });
+      return A.getList(path, query, { ttl: NET.TTL.feed, next: more ? fd.next : null });
     }).then(function (got) {
       if (gen !== fd.gen) return;
-      var r = got.r, L = got.rss ? R.atom(got.text) : R.listing(got.json);
-      fd.rss = !!got.rss;
+      var r = got.r, L = A.listOf(got);
+      fd.rss = !!got.rss; fd.how = got.html ? 'html' : got.rss ? 'rss' : 'json';
+      fd.next = L.next || null;
+      if (got.html) L.after = L.next ? 'page' : null;
       L.posts.forEach(function (p) {
         if (fd.seen[p.id]) return;
         fd.seen[p.id] = 1;
@@ -102,35 +104,64 @@
   };
 
 
-  // ---------- one list from Reddit: JSON first, its public RSS feed when JSON is refused ----------
-  // Once refused, Folio stays on RSS for 30 minutes so it does not ask twice for every list.
-  A.rssUntil = 0;
-  function refused(err) { return err && (err.status === 403 || err.status === 401 || err.status === -1); }
-  A.useRss = function () { return !F.AUTH.signed() && Date.now() < A.rssUntil; };
+  // ---------- one list from Reddit: its JSON, else its RSS, else its normal page ----------
+  // Reddit refuses guests different ways on different days. Folio tries the three in order and remembers for
+  // 30 minutes which one answered, so it does not ask three times for every list.
+  A.rssUntil = 0; A.mode = 'json';
+  function refused(err) { return err && (err.status === 403 || err.status === 401 || err.status === -1 || err.status === 404 && A.mode !== 'json'); }
+  A.useRss = function () { return !F.AUTH.signed() && Date.now() < A.rssUntil && A.mode !== 'json'; };
+  function htmlUrl(path, query) {
+    var q = [];
+    ['t', 'sort', 'q', 'context'].forEach(function (k) { if (query[k]) q.push(k + '=' + encodeURIComponent(query[k])); });
+    return R.WWW + path.replace(/\.json$/, '').replace(/\/$/, '') + '/' + (q.length ? '?' + q.join('&') : '');
+  }
   A.getList = function (path, query, opts) {
     opts = opts || {};
     var signed = F.AUTH.signed();
-    var rss = function () {
-      return NET.get(R.rssUrl(path, query), { ttl: opts.ttl, raw: true, prio: opts.prio }).then(function (r) {
-        if (!R.isAtom(r.text)) { var e = new Error('Reddit refused both its normal pages and its RSS feeds. Open Settings, Check connection.'); e.status = 403; throw e; }
-        return { r: r, rss: true, text: r.text };
+    var url = R.url(path, query, signed);
+    var tries = {
+      json: function () { return NET.get(url, { ttl: opts.ttl, prio: opts.prio }).then(function (r) { return { r: r, json: r.json }; }); },
+      rss: function () {
+        return NET.get(R.rssUrl(path, query), { ttl: opts.ttl, raw: true, prio: opts.prio }).then(function (r) {
+          if (!R.isAtom(r.text)) { var e = new Error('Reddit\'s RSS feed sent a page instead.'); e.status = -1; throw e; }
+          return { r: r, rss: true, text: r.text };
+        });
+      },
+      html: function () {
+        if (/^\/(api|subreddits)\//.test(path)) { var e0 = new Error('Not on Reddit\'s normal pages.'); e0.status = 404; return Promise.reject(e0); }
+        return NET.get(opts.next ? R.WWW + opts.next : htmlUrl(path, query), { ttl: opts.ttl, raw: true, prio: opts.prio }).then(function (r) {
+          if ((r.text || '').indexOf('<shreddit-') < 0) { var e = new Error('Reddit\'s page had no posts Folio could read.'); e.status = -1; e.detail = (r.text || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120); throw e; }
+          return { r: r, html: true, text: r.text };
+        });
+      }
+    };
+    var order = ['json', 'rss', 'html'];
+    if (signed) order = ['json'];
+    else if (opts.next) order = ['html'];
+    else if (Date.now() < A.rssUntil && A.mode !== 'json') order = [A.mode].concat(order.filter(function (m) { return m !== A.mode; }));
+    var first = null;
+    var step = function (i) {
+      return tries[order[i]]().then(function (got) {
+        if (!signed && order[i] !== 'json') { A.mode = order[i]; A.rssUntil = Date.now() + 30 * 60000; }
+        if (order[i] === 'json') { A.mode = 'json'; A.rssUntil = 0; }
+        A.needsYou = false;
+        return got;
+      }, function (err) {
+        if (!first || first.detail === 'needs-you') first = first && first.detail === 'needs-you' ? first : err;
+        if (err.detail === 'needs-you') { A.needsYou = true; throw err; }
+        if (i + 1 < order.length && refused(err)) return step(i + 1);
+        throw err;
       });
     };
-    var url = R.url(path, query, signed);
-    // Both ways refused: the last copy kept on the phone, if any.
-    var lastCopy = function (err) {
+    return step(0).catch(function (err) {
       var sn = NET.snap(url);
-      if (!sn) throw err;
-      return { r: { json: sn.json, offline: true, at: sn.at, why: err.message }, json: sn.json };
-    };
-    if (A.useRss()) return rss().catch(lastCopy);
-    return NET.get(url, { ttl: opts.ttl, prio: opts.prio }).then(function (r) { return { r: r, json: r.json }; }, function (err) {
-      if (signed || !refused(err)) throw err;
-      if (err.detail === 'needs-you') A.needsYou = true;
-      A.rssUntil = Date.now() + 30 * 60000;
-      return rss().catch(function (e2) { return lastCopy(err.detail ? err : e2); });
+      if (sn) return { r: { json: sn.json, offline: true, at: sn.at, why: err.message }, json: sn.json };
+      throw first || err;
     });
   };
+  // Turn whatever answered into posts.
+  A.listOf = function (got) { return got.html ? F.RD.shreddit(got.text) : got.rss ? R.atom(got.text) : R.listing(got.json); };
+  A.threadOf = function (got) { return got.html ? F.RD.shredditThread(got.text) : got.rss ? R.atomThread(got.text) : R.thread(got.json); };
 
   // ---------- tabs ----------
   A.drawHome = function (keep) {
@@ -253,19 +284,19 @@
       th.offline = offline ? at : 0;
     };
     A.getList(path, { sort: th.sort, limit: 200, depth: ME.set.depth, context: th.focus ? 3 : undefined }, { ttl: NET.TTL.thread }).then(function (got) {
-      var T = got.rss ? R.atomThread(got.text) : R.thread(got.json);
-      th.rss = !!got.rss;
+      var T = A.threadOf(got);
+      th.rss = !!got.rss; th.html = !!got.html;
       use(T, got.r.at, got.r.offline);
       it.redraw();
-      if (ME.isSaved(th.id)) keepOffline(th.id, got.rss ? null : got.json, got.rss ? got.text : null);
+      if (ME.isSaved(th.id)) { if (got.html) F.ST.putJ('thread-' + th.id, { at: Date.now(), html: got.text }); else keepOffline(th.id, got.rss ? null : got.json, got.rss ? got.text : null); }
       autoplay(it);
     }).catch(function (err) {
-      if (stored) { use(stored.json ? R.thread(stored.json) : R.atomThread(stored.rss), stored.at, true); th.rss = !stored.json; }
+      if (stored) { use(stored.json ? R.thread(stored.json) : stored.html ? F.RD.shredditThread(stored.html) : R.atomThread(stored.rss), stored.at, true); th.rss = !stored.json; }
       else th.cerr = err.message + (err.detail ? ' (' + err.detail + ')' : '');
       it.redraw();
     });
   }
-  function ST_thread(id) { var j = F.ST.getJ('thread-' + id, null); return j && (j.json || j.rss) ? j : null; }
+  function ST_thread(id) { var j = F.ST.getJ('thread-' + id, null); return j && (j.json || j.rss || j.html) ? j : null; }
   function keepOffline(id, json, rss) {
     F.ST.putJ('thread-' + id, json ? { at: Date.now(), json: json } : { at: Date.now(), rss: rss });
     var s = ME.savedOf(id);
@@ -516,7 +547,8 @@
   function offlineOne(s, prio) {
     var p = s.post;
     var jobs = [A.getList('/r/' + p.sub + '/comments/' + p.id, { limit: 200, depth: ME.set.offlineDepth, sort: ME.set.csort }, { ttl: NET.TTL.thread, prio: prio }).then(function (got) {
-      if (!got.r.offline) keepOffline(p.id, got.rss ? null : got.json, got.rss ? got.text : null);
+      if (!got.r.offline && !got.html) keepOffline(p.id, got.rss ? null : got.json, got.rss ? got.text : null);
+      if (!got.r.offline && got.html) F.ST.putJ('thread-' + p.id, { at: Date.now(), html: got.text });
     })];
     if (R.isArticle(p) && !F.ST.get('article-' + p.id)) jobs.push(fetchArticle(p.url).then(function (a) { if (a.ok) F.ST.putJ('article-' + p.id, a); }, function () { }));
     return Promise.all(jobs).then(function () { if (tab === 'saved' && !stack.length) A.drawTab('saved'); }, function () { });
@@ -568,7 +600,7 @@
         // Reddit refused community search: offer the name as typed.
         if (!search.results.length && R.cleanSub(q)) search.results = [{ name: R.cleanSub(q), subs: null, desc: 'Add it by name (Reddit\'s community search is not answering guests right now)' }];
       } else {
-        search.results = (got.rss ? R.atom(got.text) : R.listing(got.json)).posts.filter(function (p) { return !ME.muted(p); });
+        search.results = A.listOf(got).posts.filter(function (p) { return !ME.muted(p); });
       }
       A.drawTab('search');
     }).catch(function (err) {
@@ -821,16 +853,25 @@
     // Three plain requests straight to Reddit (not through the queue), to see what it answers this phone.
     netcheck: function () {
       var subs = ME.subs.length ? ME.subs[0] : 'books';
-      var tries = [['Through Folio\'s browser', 'https://www.reddit.com/r/' + subs + '/hot.json?limit=1&raw_json=1'], ['Old Reddit, direct', 'https://old.reddit.com/r/' + subs + '/hot.json?limit=1&raw_json=1'], ['RSS feed', 'https://www.reddit.com/r/' + subs + '/hot/.rss?limit=1']];
+      var tries = [['Data', 'https://www.reddit.com/r/' + subs + '/hot.json?limit=1&raw_json=1'], ['RSS feed', 'https://www.reddit.com/r/' + subs + '/hot/.rss?limit=1'], ['Normal page', 'https://www.reddit.com/r/' + subs + '/hot/']];
       U.netcheck = 'Checking…'; refresh();
       Promise.all(tries.map(function (t) {
         return NAT.fetch(t[1], {}).then(function (r) {
+          if (r.pipe === 'needs-you') return '<b>' + t[0] + ':</b> not ready yet (tap Open Reddit once on the feed)<br>';
           var b = (r.body || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
-          var ok = r.status === 200 && (/^\s*[{\[]/.test(r.body) || R.isAtom(r.body));
+          var ok = r.status === 200 && (/^\s*[{\[]/.test(r.body) || R.isAtom(r.body) || r.body.indexOf('<shreddit-post') >= 0);
           return '<b>' + t[0] + ':</b> ' + (ok ? 'works' : (r.status ? 'answered ' + r.status : 'no connection') + (b ? ', "' + R.esc(b.slice(0, 90)) + '"' : '')) + '<br>';
         });
       })).then(function (lines) {
-        U.netcheck = lines.join('') + (A.useRss() ? 'Folio is using the RSS feed for now.' : '');
+        var rep = NAT.call('pipeReport'), extra = '';
+        try {
+          var o = JSON.parse(rep || '{}');
+          if (o.page) extra = '<br><b>Folio\'s browser, last check</b> (on ' + R.esc(o.page.replace('https://www.reddit.com', '')) + '):<br>' + ['json', 'rss', 'html'].map(function (k) {
+            var x = o[k] || [];
+            return ({ json: 'Data', rss: 'RSS', html: 'Normal page' })[k] + ': ' + (x[1] ? 'works' : 'answered ' + x[0] + (x[2] ? ', "' + R.esc(x[2]) + '"' : ''));
+          }).join('<br>');
+        } catch (e) { }
+        U.netcheck = lines.join('') + extra + '<br>Folio is reading Reddit\'s ' + ({ json: 'data pages', rss: 'RSS feeds', html: 'normal pages' })[A.mode] + '.';
         if (tab === 'settings') A.drawTab('settings');
       });
     },

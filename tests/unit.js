@@ -176,11 +176,11 @@ F.NAT.fetch = (url, o) => { calls.push({ url, o }); if (offline) return Promise.
     assert.ok(T.comments.some(c => c.op), 'the poster\'s replies are marked');
     assert.strictEqual(R.rssUrl('/r/a+b/top', { t: 'week', raw_json: 1 }), 'https://www.reddit.com/r/a+b/top/.rss?t=week');
   });
-  await t('a refused guest tries old.reddit.com once', async () => {
+  await t('a refused guest is reported, not retried elsewhere', async () => {
     N._reset(); calls = []; F.AUTH.load();
     FAKE.block = true;
     await assert.rejects(N.get(R.url('/r/books/hot', {}), { ttl: 0 }), e => e.status === 403 && /pardner/.test(e.detail));
-    assert.deepStrictEqual(calls.map(c => c.url.slice(0, 22)), ['https://www.reddit.com', 'https://old.reddit.com']);
+    assert.deepStrictEqual(calls.map(c => c.url.slice(0, 22)), ['https://www.reddit.com']);
     FAKE.block = false;
   });
   await t('auto theme follows the clock', () => {

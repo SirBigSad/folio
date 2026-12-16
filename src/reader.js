@@ -62,6 +62,94 @@
     return box.innerHTML;
   };
 
+
+  // ---------- Reddit's normal pages (the "shreddit" HTML a browser gets) ----------
+  // Used when Reddit refuses its JSON and RSS to guests. Posts are <shreddit-post> elements whose attributes carry
+  // title, author, score and so on; comments are nested <shreddit-comment> elements. Ads use another tag and never match.
+  function at(el, n) { var v = el.getAttribute(n); return v == null ? '' : v; }
+  function numAttr(el, n) { var v = el.getAttribute(n); return v == null || v === '' || isNaN(+v) ? null : +v; }
+  function firstImg(el) {
+    var imgs = el.querySelectorAll('img');
+    for (var i = 0; i < imgs.length; i++) {
+      var src = imgs[i].getAttribute('src') || imgs[i].getAttribute('data-lazy-src') || '';
+      if (/^https:\/\/(preview|i|external-preview)\.redd\.it\//.test(src)) return src;
+    }
+    return '';
+  }
+  RD.shredditPost = function (el) {
+    var id = at(el, 'id').replace(/^t3_/, '') || (at(el, 'permalink').match(/\/comments\/([a-z0-9]+)/) || [])[1] || '';
+    var permalink = at(el, 'permalink');
+    var href = at(el, 'content-href') || (permalink ? R.WWW + permalink : '');
+    var type = at(el, 'post-type');
+    var sub = at(el, 'subreddit-prefixed-name').replace(/^r\//, '') || at(el, 'subreddit-name') || (permalink.match(/^\/r\/([^/]+)/) || [])[1] || '';
+    var bodyEl = el.querySelector('[slot="text-body"]');
+    var bodyHtml = bodyEl ? (bodyEl.querySelector('.md') || bodyEl).innerHTML : '';
+    var text = bodyEl ? bodyEl.textContent.replace(/\s+/g, ' ').trim() : '';
+    var thumb = firstImg(el);
+    var images = [];
+    var gal = el.querySelectorAll('gallery-carousel img, [slot="post-media-container"] gallery-carousel img');
+    for (var g = 0; g < gal.length; g++) {
+      var gs = gal[g].getAttribute('src') || gal[g].getAttribute('data-lazy-src') || '';
+      if (gs && images.every(function (x) { return x.url !== gs; })) images.push({ url: gs, view: gs, w: 0, h: 0 });
+    }
+    var player = el.querySelector('shreddit-player, shreddit-player-2');
+    var hls = player ? (player.getAttribute('src') || '') : '';
+    var kind = type === 'gallery' && images.length ? 'gallery'
+      : (type === 'video' || /v\.redd\.it/.test(href)) && /\.m3u8/.test(hls) ? 'video'
+      : type === 'image' || /\.(jpe?g|png|webp|gif)(\?|$)/i.test(href) || /i\.redd\.it/.test(href) ? 'image'
+      : type === 'text' || type === 'self' || (!type && /\/comments\//.test(href)) ? 'self' : 'link';
+    if (kind === 'image') images = [{ url: /i\.redd\.it|\.(jpe?g|png|webp|gif)/i.test(href) ? href : thumb, view: thumb || href, w: 0, h: 0 }];
+    var created = Date.parse(at(el, 'created-timestamp').replace(/(\.\d{3})\d*/, '$1').replace(/\+0000$/, 'Z')) / 1000 || 0;
+    var t = thumb ? { url: thumb, w: 0, h: 0 } : null;
+    var isSelf = kind === 'self';
+    return {
+      id: id, name: 't3_' + id, sub: sub, title: at(el, 'post-title'), author: at(el, 'author') || '[deleted]', created: created,
+      score: numAttr(el, 'score'), comments: numAttr(el, 'comment-count'), url: isSelf ? R.WWW + permalink : href,
+      domain: at(el, 'domain') || R.domainOf(href), permalink: permalink, selfHtml: isSelf ? bodyHtml : '', excerpt: text.slice(0, 280),
+      flair: (el.querySelector('shreddit-post-flair') || { textContent: '' }).textContent.replace(/\s+/g, ' ').trim(),
+      nsfw: el.hasAttribute('nsfw'), spoiler: el.hasAttribute('spoiler'), pinned: el.hasAttribute('stickied') || el.hasAttribute('pinned'), locked: false,
+      isSelf: isSelf, kind: kind, thumb: t, big: t, images: kind === 'gallery' || kind === 'image' ? images : [],
+      video: kind === 'video' ? { hls: hls, mp4: '', w: 0, h: 0, gif: false } : null, saved: false, likes: null, xpost: '', html: true
+    };
+  };
+  RD.shreddit = function (html) {
+    var doc = new DOMParser().parseFromString(html || '', 'text/html');
+    var posts = [], seen = {};
+    doc.querySelectorAll('shreddit-post').forEach(function (el) {
+      if (el.hasAttribute('promoted') || /promoted/i.test(at(el, 'view-context'))) return;
+      var p = RD.shredditPost(el);
+      if (p.id && p.title && !seen[p.id]) { seen[p.id] = 1; posts.push(p); }
+    });
+    // The next page: Reddit's own "more posts" address, kept as it is.
+    var next = null;
+    doc.querySelectorAll('faceplate-partial[src]').forEach(function (fp) { var src = fp.getAttribute('src'); if (!next && /more-posts|after=/.test(src)) next = R.unesc(src); });
+    return { posts: posts, after: null, next: next };
+  };
+  RD.shredditThread = function (html) {
+    var doc = new DOMParser().parseFromString(html || '', 'text/html');
+    var pe = doc.querySelector('shreddit-post');
+    var post = pe ? RD.shredditPost(pe) : null;
+    var op = post ? post.author : '';
+    function walk(el, depth) {
+      var body = el.querySelector(':scope > [slot="comment"]') || el.querySelector('[slot="comment"]');
+      var c = {
+        id: at(el, 'thingid').replace(/^t1_/, ''), name: at(el, 'thingid'), author: at(el, 'author') || '[deleted]',
+        score: numAttr(el, 'score') || 0, created: Date.parse(at(el, 'created')) / 1000 || 0, html: body ? body.innerHTML : '',
+        body: body ? body.textContent.trim() : '', depth: depth, op: !!op && at(el, 'author') === op, parent: at(el, 'parentid'),
+        flair: '', pinned: el.hasAttribute('stickied'), mod: at(el, 'distinguished') === 'moderator', hidden: numAttr(el, 'score') == null, edited: false, replies: []
+      };
+      var kids = el.querySelectorAll(':scope > shreddit-comment, :scope > * > shreddit-comment');
+      kids.forEach(function (k) { if (k.parentElement.closest('shreddit-comment') === el) c.replies.push(walk(k, depth + 1)); });
+      return c;
+    }
+    var comments = [];
+    doc.querySelectorAll('shreddit-comment').forEach(function (el) {
+      var par = el.parentElement && el.parentElement.closest('shreddit-comment');
+      if (!par) comments.push(walk(el, 0));
+    });
+    return { post: post, comments: comments };
+  };
+
   // ---------- Reader mode ----------
   var BAD = /(comment|meta|footer|footnote|sidebar|share|social|related|promo|advert|ad-|sponsor|newsletter|subscribe|cookie|popup|modal|nav|menu|breadcrumb|byline-author-bio)/i;
   var GOOD = /(article|body|content|entry|main|page|post|text|story|blog)/i;

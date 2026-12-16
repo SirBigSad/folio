@@ -94,8 +94,33 @@
     return atomFeed(out);
   }
 
+  // Reddit's normal page ("shreddit"), the way a browser gets it.
+  function a(v) { return String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;'); }
+  function shPost(d) {
+    var type = d.is_gallery ? 'gallery' : d.is_video ? 'video' : d.post_hint === 'image' ? 'image' : d.is_self ? 'text' : 'link';
+    var img = d.preview ? '<div slot="post-media-container"><img src="https://preview.redd.it/' + d.id + '.jpg?width=640" alt=""></div>' : '';
+    var gal = d.is_gallery ? '<div slot="post-media-container"><gallery-carousel><ul><li><img src="https://preview.redd.it/g1.jpg"></li><li><img data-lazy-src="https://preview.redd.it/g2.jpg"></li></ul></gallery-carousel></div>' : '';
+    var vid = d.is_video ? '<shreddit-player-2 src="' + a(d.media.reddit_video.hls_url) + '" poster="https://preview.redd.it/v.jpg"></shreddit-player-2>' : '';
+    var body = d.selftext_html ? '<div slot="text-body"><div class="md">' + d.selftext_html.replace(/<\/?div[^>]*>/g, '') + '</div></div>' : '';
+    return '<shreddit-post author="' + a(d.author) + '" comment-count="' + d.num_comments + '" content-href="' + a(d.is_self ? 'https://www.reddit.com' + d.permalink : d.url) + '" created-timestamp="' + new Date(d.created_utc * 1000).toISOString().replace('Z', '000+0000') + '" domain="' + a(d.domain) + '" id="t3_' + d.id + '" permalink="' + a(d.permalink) + '" post-title="' + a(d.title) + '" post-type="' + type + '" score="' + d.score + '" subreddit-prefixed-name="r/' + d.subreddit + '">' + img + gal + vid + body + '</shreddit-post>';
+  }
+  function shComment(k, depth) {
+    var d = k.data;
+    if (k.kind !== 't1') return '';
+    var kids = d.replies && d.replies.data ? d.replies.data.children.map(function (c) { return shComment(c, depth + 1); }).join('') : '';
+    return '<shreddit-comment author="' + a(d.author) + '" thingid="t1_' + d.id + '" depth="' + depth + '" score="' + d.score + '" created="' + new Date(d.created_utc * 1000).toISOString() + '"><div slot="comment"><p>' + d.body + '</p></div>' + kids + '</shreddit-comment>';
+  }
+  function shPage(inner) { return '<!doctype html><html><head><title>reddit</title></head><body><shreddit-app>' + inner + '</shreddit-app></body></html>'; }
+
   // Pick an answer for an address. With FAKE.block on, JSON is refused the way Reddit refused it on the owner's phone.
   function answer(url) {
+    if (G.FAKE && G.FAKE.htmlOnly && /^https:\/\/www\.reddit\.com\//.test(url) && !/\.json|\.rss/.test(url)) {
+      var hm = /\/comments\/([a-z0-9]+)/.exec(url);
+      if (hm) { var hp = P.filter(function (q) { return q.data.id === hm[1]; })[0] || P[3]; return { status: 200, body: shPage(shPost(hp.data) + '<shreddit-comment-tree>' + comments.map(function (c) { return shComment(c, 0); }).join('') + '</shreddit-comment-tree>') }; }
+      if (/more-posts/.test(url)) return { status: 200, body: P.slice(4).map(function (q) { var y = JSON.parse(JSON.stringify(q.data)); y.id += 'h'; return shPost(y); }).join('') };
+      return { status: 200, body: shPage('<shreddit-ad-post post-title="Buy things"></shreddit-ad-post>' + P.map(function (q) { return shPost(q.data); }).join('') + '<faceplate-partial loading="lazy" src="/svc/shreddit/community-more-posts/hot/?after=dDNf&amp;name=books"></faceplate-partial>') };
+    }
+    if (G.FAKE && G.FAKE.htmlOnly && /\.json|\.rss/.test(url)) return { status: 403, body: '<html><body>Blocked</body></html>' };
     if (G.FAKE && G.FAKE.block && /\.json(\?|$)/.test(url)) return { status: 403, body: '<html><body><h1>whoa there, pardner!</h1><p>Your request has been blocked due to a network policy.</p></body></html>' };
     if (/\/\.rss(\?|$)/.test(url)) {
       var mm = /\/comments\/([a-z0-9]+)/.exec(url);
@@ -122,5 +147,5 @@
     }
     return { status: 404, body: '{}' };
   }
-  G.FAKE = { block: typeof localStorage !== 'undefined' && localStorage.getItem('fakeblock') === '1', answer: answer, posts: P, comments: comments, now: now, article: article };
+  G.FAKE = { htmlOnly: typeof localStorage !== 'undefined' && localStorage.getItem('fakehtml') === '1', block: typeof localStorage !== 'undefined' && localStorage.getItem('fakeblock') === '1', answer: answer, posts: P, comments: comments, now: now, article: article };
 })(typeof window !== 'undefined' ? window : global);
