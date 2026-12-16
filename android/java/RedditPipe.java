@@ -200,9 +200,25 @@ class RedditPipe {
     private void watchPage(String id, boolean thread, boolean deep) {
         String send = "FolioPipe.page(" + JSONObject.quote(id) + "," + SNAP + ")";
         if (cur != null && cur[1].startsWith("https://old.reddit.com/")) {
-            // Old Reddit writes every comment into the page itself: copy it as soon as it is there.
-            view.evaluateJavascript("(function(){var n=0;function tick(){if(document.querySelector('.commentarea, #siteTable .thing')){" + send + ";return}"
-                    + "if(n++<40)setTimeout(tick,500)}tick()})()", null);
+            // Old Reddit writes most comments into the page. The rest sit behind "load more comments" (pressed here, Reddit's
+            // own page script fetches them) and "continue this thread" (fetched here and put in place). Copy the page once
+            // no new comments have come for a few seconds, or at the time limit.
+            view.evaluateJavascript("(function(){var t0=Date.now(),last=-1,same=0,busy=0,limit=" + (deep ? 55000 : 22000) + ",deeps=" + (deep ? 40 : 12) + ";"
+                    + "function n(){return document.querySelectorAll('.commentarea .thing.comment').length}"
+                    + "function more(){document.querySelectorAll('.commentarea .morechildren a').forEach(function(a){if(!a.__f&&/load more/i.test(a.textContent)){a.__f=1;try{a.click()}catch(e){}}})}"
+                    + "function cont(){document.querySelectorAll('.commentarea .deepthread a').forEach(function(a){if(a.__f||deeps<=0)return;a.__f=1;deeps--;busy++;"
+                    + "var h=(a.getAttribute('href')||'').split('?')[0].split('#')[0],p=h.split('/').filter(Boolean),id='t1_'+p[p.length-1];"
+                    + "fetch(h+(h.indexOf('?')<0?'?':'&')+'limit=500',{credentials:'include'}).then(function(r){return r.text()}).then(function(t){"
+                    + "var d=new DOMParser().parseFromString(t,'text/html'),top=d.querySelector('.commentarea > .sitetable > .thing.comment');"
+                    + "if(!top)return;var mine=document.querySelector('.commentarea .thing[data-fullname=\"'+top.getAttribute('data-fullname')+'\"]');"
+                    + "var kids=top.querySelector(':scope > .child');"
+                    + "if(mine&&kids){var mc=mine.querySelector(':scope > .child');if(mc)mc.innerHTML=kids.innerHTML;var dt=a.closest('.deepthread');if(dt&&!mine.contains(dt))dt.remove()}"
+                    + "else{var dt2=a.closest('.deepthread');if(dt2)dt2.outerHTML=top.outerHTML}"
+                    + "}).catch(function(){}).then(function(){busy--})})}"
+                    + "function tick(){if(!document.querySelector('.commentarea, #siteTable .thing')){if(Date.now()-t0<20000)setTimeout(tick,500);return}"
+                    + "var k=n();if(k===last&&!busy)same++;else{same=0;last=k}"
+                    + "if(k>=1500||Date.now()-t0>limit||same>=5){" + send + ";return}"
+                    + "more();cont();setTimeout(tick,700)}tick()})()", null);
             return;
         }
         if (!thread) {

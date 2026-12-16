@@ -187,7 +187,7 @@
         // A thread: Old Reddit's page first. It holds every comment (up to 500), nested, with no "more" buttons.
         if (/\/comments\//.test(path) && !opts.next && !opts.newOnly) {
           var q = 'limit=500&sort=' + encodeURIComponent(query.sort || 'confidence') + (opts.deep ? '&depth=20' : '') + (query.context ? '&context=' + query.context : '');
-          return NET.get('https://old.reddit.com' + path.replace(/\.json$/, '').replace(/\/$/, '') + '/?' + q, { ttl: opts.deep ? 0 : opts.ttl, raw: true, prio: opts.prio }).then(function (r) {
+          return NET.get('https://old.reddit.com' + path.replace(/\.json$/, '').replace(/\/$/, '') + '/?' + q + (opts.deep ? '#folio-more' : ''), { ttl: opts.deep ? 0 : opts.ttl, raw: true, prio: opts.prio }).then(function (r) {
             if ((r.text || '').indexOf('commentarea') < 0) throw new Error('no old page');
             return { r: r, html: true, old: true, text: r.text };
           }).catch(function () { return tries.html.call(null, true); });
