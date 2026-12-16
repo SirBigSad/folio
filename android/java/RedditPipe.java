@@ -86,16 +86,18 @@ class RedditPipe {
         main.postDelayed(giveUp, 25000);
     }
 
-    private final Runnable giveUp = () -> {
+    private final Runnable giveUp = this::giveUpNow;
+    private final Runnable giveUpLater = this::giveUpLaterNow;
+    private void giveUpNow() {
         if (state != 1) return;
-        if (step == 0) { step = 1; view.loadUrl(HOME); main.postDelayed(this.giveUpLater, 20000); return; }
-    };
-    private final Runnable giveUpLater = () -> {
+        if (step == 0) { step = 1; view.loadUrl(HOME); main.postDelayed(giveUpLater, 20000); }
+    }
+    private void giveUpLaterNow() {
         if (state != 1) return;
         state = 3;
         flushFailed();
         sink.tell("F.APP.pipeNeedsYou && F.APP.pipeNeedsYou()");
-    };
+    }
 
     private void probeSoon(long ms) {
         main.postDelayed(() -> {
