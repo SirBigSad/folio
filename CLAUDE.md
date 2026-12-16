@@ -47,7 +47,7 @@ Guest mode reads public `.json` pages with no account, through `RedditPipe.java`
 
 Only the owner's communities: `A.load` drops any post whose community is not in the feed's list (`fd.foreign` counts them). If more came from elsewhere than from the list (Reddit's normal page for `/r/a+b+c` can be another feed), the feed switches to `fd.split`: each community's own page, four per round, mixed in turn, remembered 30 minutes in `A.splitUntil`. Test with `localStorage.fakeforeign`.
 
-Threads in guest mode come from Old Reddit first (`RD.oldThread`, `old.reddit.com/.../comments/id/?limit=500`, opened by navigation in RedditPipe like the normal pages), In RedditPipe's `watchPage` the Old Reddit page has its "load more comments" links (`.morechildren a`) pressed and its "continue this thread" links (`.deepthread a`, at most 12, or 40 with `#folio-more`) fetched and spliced in, until the comment count holds for 5 ticks. Then the newer page (`RD.shredditThread`, scrolled and "more" tapped by `watchPage`).
+Threads in guest mode come from Old Reddit first (`RD.oldThread`, `old.reddit.com/.../comments/id/?limit=500`, opened by navigation in RedditPipe like the normal pages). In RedditPipe's `watchPage` the Old Reddit page has its "load more comments" links (`.morechildren a`) pressed and its "continue this thread" links (`.deepthread a`, at most 12, or 40 with `#folio-more`) fetched and spliced in, until the comment count holds for 5 ticks. Then the newer page (`RD.shredditThread`, scrolled and "more" tapped by `watchPage`).
 
 Reader marks: `ME.addMark(id, block, words, note, ink)` on the saved entry's `marks`; Reader draws one card per block (`RD.blocks`), app.js `underline()` puts the underlines back on the words.
 
