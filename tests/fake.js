@@ -1,0 +1,100 @@
+// A pretend Reddit for the tests: answers shaped like Reddit's JSON, with no network.
+// Used by tests/unit.js (node) and tests/shots.js (injected into the page as window.Native).
+(function (G) {
+  'use strict';
+  function pic(c1, c2, w, h) {
+    var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="' + c1 + '"/><stop offset="1" stop-color="' + c2 + '"/></linearGradient></defs><rect width="100%" height="100%" fill="url(#g)"/><circle cx="' + w * 0.7 + '" cy="' + h * 0.35 + '" r="' + h * 0.12 + '" fill="rgba(255,255,255,.5)"/></svg>';
+    return 'data:image/svg+xml,' + encodeURIComponent(svg);
+  }
+  var now = Math.floor(Date.now() / 1000);
+  function post(o) {
+    var d = Object.assign({
+      id: 'p1', name: 't3_p1', subreddit: 'woodworking', title: 'A post', author: 'someone', created_utc: now - 3 * 3600, score: 342, num_comments: 28,
+      url: 'https://www.reddit.com/r/woodworking/comments/p1/a_post/', domain: 'self.woodworking', permalink: '/r/woodworking/comments/p1/a_post/',
+      is_self: true, selftext: '', selftext_html: null, over_18: false, spoiler: false, stickied: false, thumbnail: 'self'
+    }, o);
+    d.name = 't3_' + d.id;
+    return { kind: 't3', data: d };
+  }
+  function prev(c1, c2) {
+    return { images: [{ source: { url: pic(c1, c2, 1200, 800), width: 1200, height: 800 }, resolutions: [{ url: pic(c1, c2, 320, 213), width: 320, height: 213 }, { url: pic(c1, c2, 960, 640), width: 960, height: 640 }] }] };
+  }
+  var P = [
+    post({ id: 'arch1', subreddit: 'architecture', title: 'The quiet charm of Scandinavian library design', author: 'nordic_space', score: 342, num_comments: 28, is_self: false, post_hint: 'image',
+      url: 'https://i.redd.it/lib.jpg', domain: 'i.redd.it', permalink: '/r/architecture/comments/arch1/the_quiet_charm/', preview: prev('#c9a77c', '#6b4f33') }),
+    post({ id: 'book1', subreddit: 'books', title: 'Revisiting Calvino’s Invisible Cities after twenty years', author: 'it_was_invisible', created_utc: now - 5 * 3600, score: 1240, num_comments: 142,
+      selftext: 'There is a rhythm to cities that exists only in memory. Reading it again at forty, the book felt like a different city.',
+      selftext_html: '<div class="md"><p>There is a rhythm to cities that exists only in memory. Reading it again at forty, the book felt like a <em>different</em> city.</p><p>Has anyone else gone back? See <a href="/r/italianlit">r/italianlit</a> and <a href="https://example.com/calvino">this essay</a>. <span class="md-spoiler-text">Marco Polo was describing Venice all along.</span></p></div>' }),
+    post({ id: 'photo1', subreddit: 'photography', title: 'Morning mist over Lake Geneva', author: 'alpine_light', created_utc: now - 8 * 3600, score: 856, num_comments: 41, is_self: false, is_gallery: true,
+      url: 'https://www.reddit.com/gallery/photo1', domain: 'reddit.com', thumbnail: 'https://x',
+      gallery_data: { items: [{ media_id: 'm1', caption: 'From Lausanne at 6am' }, { media_id: 'm2' }, { media_id: 'm3' }] },
+      media_metadata: {
+        m1: { status: 'valid', s: { u: pic('#a8c0d6', '#5d7d99', 1600, 1000), x: 1600, y: 1000 }, p: [{ u: pic('#a8c0d6', '#5d7d99', 320, 200), x: 320, y: 200 }] },
+        m2: { status: 'valid', s: { u: pic('#d6c7a8', '#99815d', 1600, 1000), x: 1600, y: 1000 }, p: [] },
+        m3: { status: 'valid', s: { u: pic('#b9d6a8', '#6a995d', 1600, 1000), x: 1600, y: 1000 }, p: [] }
+      } }),
+    post({ id: 'wood1', subreddit: 'woodworking', title: 'Building a mortise and tenon dining table from salvaged ash', author: 'wood_and_grain', created_utc: now - 4 * 3600, score: 2100, num_comments: 84, is_self: false, post_hint: 'image',
+      url: 'https://i.redd.it/ash.jpg', domain: 'i.redd.it', preview: prev('#d9b48a', '#8a6237'), link_flair_text: 'Project' }),
+    post({ id: 'phil1', subreddit: 'philosophy', title: 'On the restorative nature of slow reading and focused thought', author: 'sterna_hirundo', created_utc: now - 26 * 3600, score: 640, num_comments: 97, is_self: false,
+      url: 'https://essays.example.org/slow-reading', domain: 'essays.example.org', preview: prev('#3a3a3a', '#7a6a55') }),
+    post({ id: 'vid1', subreddit: 'woodworking', title: 'Planing a board by hand, in real time', author: 'shavings', created_utc: now - 30 * 60, score: 98, num_comments: 12, is_self: false, is_video: true,
+      url: 'https://v.redd.it/abc', domain: 'v.redd.it', preview: prev('#8a6237', '#3d2a14'),
+      media: { reddit_video: { hls_url: 'https://v.redd.it/abc/HLSPlaylist.m3u8', fallback_url: 'https://v.redd.it/abc/DASH_720.mp4?source=fallback', width: 1280, height: 720, duration: 30, is_gif: false } } }),
+    post({ id: 'spoil1', subreddit: 'books', title: 'Spoilers for the new novel everyone is reading', author: 'leaky', score: 50, num_comments: 3 }),
+    post({ id: 'meme1', subreddit: 'woodworking', title: 'When the glue-up goes wrong', author: 'oops', score: 5000, num_comments: 300, link_flair_text: 'Meme' })
+  ];
+  function listing(posts, after) { return { kind: 'Listing', data: { after: after || null, children: posts } }; }
+  function cm(id, author, body, replies, extra) {
+    return { kind: 't1', data: Object.assign({ id: id, name: 't1_' + id, author: author, body: body, body_html: '<div class="md"><p>' + body + '</p></div>', score: 40, created_utc: now - 3600, parent_id: 't3_wood1',
+      replies: replies && replies.length ? listing(replies) : '' }, extra || {}) };
+  }
+  var comments = [
+    cm('c1', 'joinery_fan', 'The grain alignment on those shoulders is immaculate. Did you use a hand router or a shoulder plane?', [
+      cm('c2', 'wood_and_grain', 'Hand tools mostly, plus a router plane for depth.', [
+        cm('c3', 'joinery_fan', 'That explains the crisp floor of the mortise. Beautiful work.', [], { score: 12 })
+      ], { score: 31 }),
+      cm('c4', 'skeptic', 'Salvaged ash can move a lot. How long did it acclimate?', [], { score: 9 })
+    ], { score: 120 }),
+    cm('c5', 'finisher', 'What finish are you planning? Hardwax oil would suit ash.', [
+      cm('c6', 'wood_and_grain', 'Hardwax oil, two coats. Thanks!', [], { score: 22 }),
+      { kind: 'more', data: { id: 'mo1', count: 4, children: ['c7', 'c8'], parent_id: 't1_c5', depth: 1 } }
+    ], { score: 64 }),
+    cm('c9', 'quiet_reader', 'Saving this for the weekend. The photos are lovely.', [], { score: 15 })
+  ];
+  for (var i = 10; i < 22; i++) comments.push(cm('c' + i, 'reader_' + i, 'Another thoughtful comment number ' + i + ' about joinery, patience and wood movement in old timber.', [], { score: 20 - i }));
+  var more = { json: { errors: [], data: { things: [
+    { kind: 't1', data: { id: 'c7', name: 't1_c7', author: 'late_one', body: 'Late to this but wow.', body_html: '<div class="md"><p>Late to this but wow.</p></div>', score: 3, created_utc: now - 600, parent_id: 't1_c5' } },
+    { kind: 't1', data: { id: 'c8', name: 't1_c8', author: 'wood_and_grain', body: 'Thank you!', body_html: '<div class="md"><p>Thank you!</p></div>', score: 2, created_utc: now - 500, parent_id: 't1_c7' } }
+  ] } } };
+  var article = '<!doctype html><html><head><title>Slow reading</title><meta property="og:title" content="On the restorative nature of slow reading"><meta property="og:site_name" content="Essays Quarterly"><meta name="author" content="Ana Ferreira"></head><body>' +
+    '<nav><a href="/">Home</a><a href="/about">About</a></nav><header>Essays Quarterly</header><div class="sidebar"><p>Subscribe to our newsletter for more essays like this one every single week.</p></div><article><h1>On the restorative nature of slow reading</h1>' +
+    new Array(9).join('<p>In an era of relentless notifications, the act of sustained, unhurried attention becomes a quiet form of resistance. To read deeply is to reclaim one’s own pace of thought, resisting the algorithmic rush that demands instant reaction, and allowing ideas to settle.</p>') +
+    '<h2>Sitting with ambiguity</h2><p>The practice of slow reading demands not just quiet surroundings, but a willingness to sit with ambiguity, allowing ideas to settle before we decide what they mean.</p><script>alert(1)</script></article><footer>Copyright</footer></body></html>';
+  var subs = { kind: 'Listing', data: { after: null, children: [
+    { kind: 't5', data: { display_name: 'woodworking', subscribers: 4200000, public_description: 'Woodworking projects, tips and techniques.' } },
+    { kind: 't5', data: { display_name: 'BeginnerWoodWorking', subscribers: 650000, public_description: 'A place for beginners.' } }
+  ] } };
+
+  // Pick an answer for an address.
+  function answer(url) {
+    var u = url.replace(/^https:\/\/(www|oauth)\.reddit\.com/, '');
+    if (/^https:\/\/essays\.example\.org/.test(url)) return { status: 200, body: article, headers: { 'content-type': 'text/html' } };
+    if (/^\/api\/morechildren/.test(u)) return { status: 200, body: JSON.stringify(more) };
+    if (/^\/subreddits\/search/.test(u)) return { status: 200, body: JSON.stringify(subs) };
+    if (/\/about(\.json)?/.test(u)) return { status: 200, body: JSON.stringify({ kind: 't5', data: { title: 'Woodworking', subscribers: 4200000, public_description: 'Projects, tips and techniques.' } }) };
+    var m = /\/comments\/([a-z0-9]+)/.exec(u);
+    if (m) {
+      var p = P.filter(function (x) { return x.data.id === m[1]; })[0] || P[3];
+      return { status: 200, body: JSON.stringify([listing([p]), listing(m[1] === 'wood1' ? comments : comments.slice(0, 3))]), headers: { etag: '"t-' + m[1] + '"' } };
+    }
+    if (/^\/search/.test(u)) return { status: 200, body: JSON.stringify(listing(P.slice(3, 5))) };
+    if (/^\/r\/private/.test(u)) return { status: 403, body: '{"reason":"private"}' };
+    if (/^\/(r|user)\//.test(u)) {
+      var after = /after=([^&]+)/.exec(u);
+      var page = after ? P.slice(4).map(function (x) { var y = JSON.parse(JSON.stringify(x)); y.data.id += 'b'; y.data.name = 't3_' + y.data.id; return y; }) : P;
+      return { status: 200, body: JSON.stringify(listing(page, after ? null : 't3_page2')), headers: { etag: '"feed-' + (after ? 2 : 1) + '"', 'x-ratelimit-remaining': '95', 'x-ratelimit-reset': '300' } };
+    }
+    return { status: 404, body: '{}' };
+  }
+  G.FAKE = { answer: answer, posts: P, comments: comments, now: now, article: article };
+})(typeof window !== 'undefined' ? window : global);

@@ -1,0 +1,97 @@
+# Builds Folio into an Android app (APK).
+# Every push to main checks the logic, builds the APK and posts it under "Releases" as Folio.apk.
+name: Build app
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['README.md', 'CLAUDE.md']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Check the scripts and the logic
+        shell: bash
+        run: |
+          set -o pipefail
+          { for f in src/*.js tests/*.js; do node --check "$f"; done; node tests/unit.js; } 2>&1 | tee check.log
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Put the Android project together
+        run: |
+          set -e
+          P=android/app/src/main
+          J=$P/java/com/sirbigsad/folio
+          mkdir -p $J $P/assets $P/res
+          cp src/index.html src/style.css src/*.js $P/assets/
+          sed -i "s/__BUILD__/${GITHUB_RUN_NUMBER}/" $P/assets/app.js
+          # The number Android compares when updating: it only goes up. Never rewrite main's history.
+          echo "VERSION_CODE=$((1000 + $(git rev-list --count HEAD)))" >> $GITHUB_ENV
+          cp android/java/*.java $J/
+          cp android/AndroidManifest.xml $P/
+          cp -r android/res/. $P/res/
+      - name: Build the APK
+        shell: bash
+        working-directory: android
+        run: gradle assembleRelease --no-daemon --stacktrace 2>&1 | tee ../build.log
+      - name: Name the APK
+        run: cp android/app/build/outputs/apk/release/app-release.apk Folio.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Folio-apk
+          path: Folio.apk
+      - name: Write the release description
+        if: github.ref == 'refs/heads/main'
+        run: |
+          { cat NEWS.md 2>/dev/null || echo "## Folio build ${GITHUB_RUN_NUMBER}"; echo; echo "Phone: tap Folio.apk to download it, then open it to install. Updates install over the old version."; } > release-notes.md
+      - name: Post it under Releases
+        if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: Folio build ${{ github.run_number }}
+          body_path: release-notes.md
+          files: Folio.apk
+      # If the build breaks, keep the end of its log on a side branch so the cause can be read without signing in.
+      - name: Save the build log if it failed
+        if: failure()
+        run: |
+          { echo "Run ${GITHUB_RUN_NUMBER}"; echo "--- checks ---"; tail -c 30000 check.log 2>/dev/null; echo "--- APK build ---"; tail -c 30000 build.log 2>/dev/null; } > /tmp/last-build.log
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git checkout --orphan build-log
+          git rm -rf --cached . > /dev/null
+          cp /tmp/last-build.log last-build.log
+          git add -f last-build.log
+          git commit -m "Build log for run ${GITHUB_RUN_NUMBER}"
+          git push -f origin build-log
+  # Pictures of every screen at Galaxy S26 Ultra size. A failure here is a warning; it never stops the APK.
+  screens:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Every screen
+        run: |
+          npm install --no-save playwright@1
+          npx playwright install --with-deps chromium
+          node tests/shots.js
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Folio-screens
+          path: tests/shots
+          retention-days: 14

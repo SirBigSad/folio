@@ -1,0 +1,51 @@
+# Folio
+
+A personal Reddit reader for Android, tuned for the Galaxy S26 Ultra. No ads, no tracking, no Popular, no suggestions. Owner: SirBigSad. Built from the design spec "Folio — Personal Reddit Reader (Galaxy S26 Ultra)" and its three-phone mockup.
+
+## How the owner works
+
+- They use a phone, not a computer. Plain words; explain any jargon in one line.
+- Pushing to `main` is the release. GitHub Actions builds the APK and posts it under Releases as `Folio.apk` ("Folio build N"). After a push, confirm the run finished and say so.
+- Say plainly what was and was not tested. Nothing has been tried on a real phone yet.
+- They like depth: when asked for ideas, give a list to pick from, then build everything picked.
+
+## Why it is not Kotlin/Compose
+
+The spec names Kotlin, Compose, Room, Hilt and Media3. Folio is instead built like the owner's other apps (Small Town): plain JavaScript screens in an Android WebView, with a thin Java shell. Reason: the cloud sessions cannot compile or test Android code (no Android SDK; Google's download host is blocked), but can test web screens fully with Playwright. Each spec feature is matched in the web layer; the Java shell does what the web cannot (network without CORS, Keystore secrets, back gesture, file pickers, Custom Tabs). A Compose rewrite is possible later if the owner asks.
+
+## Layout
+
+No npm and no build step for the web part. Every file attaches to the global `F`.
+
+| File | What it holds |
+| --- | --- |
+| `src/reddit.js` | `F.R`: pure. Addresses, Reddit JSON to posts (`R.post`, `R.media`: image, gallery, video, gif, link, self) and comment trees (`R.thread`, `R.nestMore`), mute filters (`R.compileFilters`), link routing, words (`R.ago`, `R.num`) |
+| `src/net.js` | `F.NET`: token bucket (guest 12/min, signed-in 90/min), foreground before background, Reddit's rate headers, 429 backoff, ETag/304, in-memory TTL (feed 5 min, about 15 min), offline copy of the last 60 answers |
+| `src/store.js` | `F.NAT` (bridge to Java, with browser fallbacks), `F.ST` (storage), `F.ME` (communities, multis, filters, saved and notes, read marks, settings, the `folio_backup_v1` file), `F.AUTH` (optional sign-in with the owner's own Reddit app id) |
+| `src/reader.js` | `F.RD`: whitelist HTML cleaner for Reddit text, and Reader mode's article extraction |
+| `src/ui.js` | `F.UI`: every screen as HTML strings |
+| `src/app.js` | `F.APP`: tabs, pushed pages, sheets, viewer, the `ACT` map of every tap, gestures (fold swipe, long press, S Pen hover, pinch), back and predictive back |
+| `src/style.css` | The three themes (`html.linen/sepia/ink`) and the pastel pills (coral, mint, sky, butter, lav) |
+| `android/java/MainActivity.java` | WebView at `https://folio.app`, the `Native` bridge: `fetch`, `get/put/del`, `haptic`, `openUrl` (Custom Tabs), `share`, `wifi`, `online`, `bars`, `canBack`, `secretGet/secretPut` (AES-GCM, Keystore), `saveFile/openFile`, `takeOAuth`, `setUser`; edge to edge insets; `folio://oauth-callback` |
+| `tests/unit.js` | Logic tests in node (CI runs it) |
+| `tests/shots.js` | Playwright at 412x891 with `tests/fake.js` (a pretend Reddit): every screen into `tests/shots/`, fails on page errors |
+
+## Checks before every push
+
+```
+for f in src/*.js tests/*.js; do node --check "$f"; done
+node tests/unit.js
+node tests/shots.js     # then look at the pictures in tests/shots/
+```
+
+Java and manifest changes can only be compiled in CI. The keystore `android/release.p12` is the owner's shared one (same as Small Town); do not replace it or updates stop installing.
+
+## Reddit access
+
+Guest mode reads public `.json` pages with no account. Signing in needs the owner's own Reddit "installed app" id with redirect `folio://oauth-callback`; Reddit now asks new apps to request API access. There is no shared key and no server.
+
+## Not built yet (from the spec)
+
+- Google Drive appdata sync (needs a Google Cloud OAuth client); local file backup is built.
+- Samsung Keyboard SDK binding: handwriting works through the normal keyboard in the note box.
+- Full-text search uses a simple word match over saved posts and notes, not SQLite FTS5.

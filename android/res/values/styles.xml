@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="linen">#F7F4EF</color>
+    <color name="coral">#F2846B</color>
+    <style name="Folio" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/linen</item>
+        <item name="android:statusBarColor">@color/linen</item>
+        <item name="android:navigationBarColor">@color/linen</item>
+        <item name="android:colorAccent">@color/coral</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+</resources>
